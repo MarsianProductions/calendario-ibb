@@ -1978,8 +1978,26 @@ a:focus-visible {
   display: none;
 }
 
+.mobile-pending-beacon {
+  display: none;
+}
+
 .mobile-agenda-panel {
   display: none;
+}
+
+@keyframes mobilePendingPulse {
+  0%,
+  100% {
+    box-shadow:
+      inset 0 0 0 1px rgba(var(--pending-rgb), 0.36),
+      inset 0 0 16px rgba(var(--pending-rgb), 0.16);
+  }
+  50% {
+    box-shadow:
+      inset 0 0 0 1.4px rgba(var(--pending-rgb), 0.72),
+      inset 0 0 24px rgba(var(--pending-rgb), 0.34);
+  }
 }
 
 /* ==========================================================================
@@ -2307,15 +2325,74 @@ a:focus-visible {
     gap: 5px;
     cursor: pointer;
     user-select: none;
+    overflow: hidden;
   }
 
   .calendar-cell.has-cards {
-    background: rgba(255, 255, 255, 0.028);
+    background: rgba(255, 255, 255, 0.024);
+  }
+
+  /* Brillo llamativo EXCLUSIVO para días con tareas pendientes (Grabando o Editando) */
+  .calendar-cell.has-pending {
+    --pending-rgb: 104, 153, 178;
+    background: radial-gradient(
+      circle at 50% 62%,
+      rgba(var(--pending-rgb), 0.32) 0%,
+      rgba(var(--pending-rgb), 0.12) 56%,
+      rgba(var(--pending-rgb), 0.03) 100%
+    );
+    animation: mobilePendingPulse 2.8s ease-in-out infinite;
+  }
+
+  .calendar-cell.has-pending.pending-grabando {
+    --pending-rgb: 166, 181, 148;
+  }
+
+  .calendar-cell.has-pending.pending-editando {
+    --pending-rgb: 104, 153, 178;
+  }
+
+  .calendar-cell.has-pending.pending-mixed {
+    --pending-rgb: 192, 105, 230;
+  }
+
+  .calendar-cell.has-pending .day-number {
+    color: var(--text-primary);
+    font-weight: 800;
+  }
+
+  .calendar-cell.has-pending.is-today .day-number {
+    color: var(--text-on-bright);
+  }
+
+  .mobile-pending-beacon {
+    display: block;
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: rgb(var(--pending-rgb));
+    box-shadow: 0 0 8px 1.5px rgba(var(--pending-rgb), 0.85);
+    pointer-events: none;
   }
 
   .calendar-cell.is-selected {
-    background: rgba(192, 105, 230, 0.14);
-    box-shadow: inset 0 0 0 1.5px var(--c-orchid);
+    background: rgba(192, 105, 230, 0.15);
+    box-shadow: inset 0 0 0 1.6px var(--c-orchid);
+  }
+
+  .calendar-cell.has-pending.is-selected {
+    animation: none;
+    background: radial-gradient(
+      circle at 50% 62%,
+      rgba(var(--pending-rgb), 0.34) 0%,
+      rgba(192, 105, 230, 0.16) 100%
+    );
+    box-shadow:
+      inset 0 0 0 1.8px var(--c-orchid),
+      inset 0 0 20px rgba(var(--pending-rgb), 0.34);
   }
 
   .calendar-cell-header {
@@ -2351,6 +2428,14 @@ a:focus-visible {
     height: 4px;
     border-radius: 99px;
     display: block;
+    opacity: 0.72;
+  }
+
+  .mobile-cell-bar.is-pending {
+    width: 16px;
+    height: 4.5px;
+    opacity: 1;
+    box-shadow: 0 0 10px currentColor, 0 0 4px currentColor;
   }
 
   .mobile-cell-more {

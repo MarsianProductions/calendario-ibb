@@ -242,6 +242,21 @@ export function CalendarBoard({
       <div ref={gridRef} className="calendar-grid">
         {cells.map((cell) => {
           const dayCards = cardsByDate.get(cell.iso) || [];
+          const pendingCards = dayCards.filter(
+            (c) => c.status === 'grabando' || c.status === 'editando'
+          );
+          const hasPending = pendingCards.length > 0;
+          const hasGrabando = pendingCards.some((c) => c.status === 'grabando');
+          const hasEditando = pendingCards.some((c) => c.status === 'editando');
+          const pendingTone =
+            hasGrabando && hasEditando
+              ? 'mixed'
+              : hasEditando
+                ? 'editando'
+                : hasGrabando
+                  ? 'grabando'
+                  : '';
+
           const isDropTarget = dragOverIso === cell.iso && permissions.canMoveDate;
           const isSelected = activeSelectedIso === cell.iso;
 
@@ -252,8 +267,11 @@ export function CalendarBoard({
                 cell.isToday ? 'is-today' : ''
               } ${isSelected ? 'is-selected' : ''} ${
                 dayCards.length > 0 ? 'has-cards' : ''
-              } ${isDropTarget ? 'drag-over' : ''}`}
+              } ${hasPending ? `has-pending pending-${pendingTone}` : ''} ${
+                isDropTarget ? 'drag-over' : ''
+              }`}
               data-date={cell.iso}
+              data-has-pending={hasPending ? 'true' : 'false'}
               onClick={() => handleSelectCell(cell.iso)}
               onDragOver={(e) => {
                 if (!permissions.canMoveDate) return;
@@ -268,6 +286,8 @@ export function CalendarBoard({
               }}
               onDrop={(e) => handleDropOnCell(e, cell.iso)}
             >
+              {hasPending && <span className="mobile-pending-beacon" aria-hidden="true" />}
+
               <div className="calendar-cell-header">
                 <div className="day-number-wrap">
                   <span className="day-number">{cell.dayNumber}</span>
@@ -318,13 +338,20 @@ export function CalendarBoard({
               {/* Vista teléfono: indicadores de color dentro del cuadro compacto */}
               {dayCards.length > 0 && (
                 <div className="mobile-cell-indicators" aria-hidden="true">
-                  {dayCards.slice(0, 3).map((card) => (
-                    <span
-                      key={card.id}
-                      className="mobile-cell-bar"
-                      style={{ background: STATUS_CONFIG[card.status].color }}
-                    />
-                  ))}
+                  {dayCards.slice(0, 3).map((card) => {
+                    const isCardPending =
+                      card.status === 'grabando' || card.status === 'editando';
+                    return (
+                      <span
+                        key={card.id}
+                        className={`mobile-cell-bar ${isCardPending ? 'is-pending' : ''}`}
+                        style={{
+                          background: STATUS_CONFIG[card.status].color,
+                          color: STATUS_CONFIG[card.status].color,
+                        }}
+                      />
+                    );
+                  })}
                   {dayCards.length > 3 && (
                     <span className="mobile-cell-more">+{dayCards.length - 3}</span>
                   )}
