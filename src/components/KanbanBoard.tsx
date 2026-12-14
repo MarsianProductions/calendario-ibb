@@ -40,21 +40,24 @@ export function KanbanBoard({
   useEffect(() => {
     const board = boardRef.current;
     if (!board || prefersReducedMotion()) return;
-    const ctx = gsap.context(() => {
-      gsap.fromTo(
-        '.kanban-col',
-        { opacity: 0, y: 18 },
-        {
-          opacity: 1,
-          y: 0,
-          duration: 0.45,
-          stagger: 0.07,
-          ease: 'power3.out',
-          clearProps: 'transform',
-        }
-      );
-    }, board);
-    return () => ctx.revert();
+    const cols = board.querySelectorAll('.kanban-col');
+    if (cols.length === 0) return;
+
+    const tween = gsap.fromTo(
+      cols,
+      { opacity: 0, y: 18 },
+      {
+        opacity: 1,
+        y: 0,
+        duration: 0.45,
+        stagger: 0.07,
+        ease: 'power3.out',
+        clearProps: 'opacity,transform',
+      }
+    );
+    return () => {
+      tween.progress(1).kill();
+    };
   }, []);
 
   const handleDropOnColumn = (e: React.DragEvent, targetStatus: CardStatus) => {

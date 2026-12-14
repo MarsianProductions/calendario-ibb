@@ -547,27 +547,25 @@ a:focus-visible {
 .topbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 14px;
   padding: 12px 16px;
-  background: rgba(20, 17, 27, 0.88);
+  background: rgba(20, 17, 27, 0.9);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   backdrop-filter: blur(16px);
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.28);
-  flex-wrap: wrap;
-}
-
-.topbar-left {
-  display: flex;
-  align-items: center;
-  gap: 14px;
 }
 
 .topbar-brand {
   display: flex;
   align-items: center;
   gap: 11px;
+  min-width: 0;
+  flex-shrink: 0;
+}
+
+.topbar-brand-text {
+  min-width: 0;
 }
 
 .topbar-brand-title {
@@ -577,6 +575,7 @@ a:focus-visible {
   letter-spacing: -0.03em;
   margin: 0;
   line-height: 1.1;
+  white-space: nowrap;
 }
 
 .topbar-brand-sub {
@@ -584,17 +583,23 @@ a:focus-visible {
   color: var(--text-muted);
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
+  margin-top: 2px;
+  white-space: nowrap;
 }
 
 .sync-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
+  gap: 5px;
+  padding: 2px 9px;
+  height: 21px;
   border-radius: var(--radius-full);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
   border: 1px solid var(--border-subtle);
   background: var(--bg-surface);
   color: var(--text-secondary);
@@ -602,7 +607,7 @@ a:focus-visible {
 
 .sync-pill.live {
   background: var(--c-mint-soft);
-  border-color: rgba(90, 227, 198, 0.3);
+  border-color: rgba(90, 227, 198, 0.32);
   color: var(--c-mint);
 }
 
@@ -614,8 +619,8 @@ a:focus-visible {
 }
 
 .sync-dot {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: currentColor;
   flex-shrink: 0;
@@ -628,11 +633,13 @@ a:focus-visible {
   background: var(--bg-input);
   border: 1px solid var(--border-subtle);
   gap: 4px;
+  flex-shrink: 0;
 }
 
 .view-tab {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 7px;
   height: 32px;
   padding: 0 13px;
@@ -642,6 +649,7 @@ a:focus-visible {
   color: var(--text-secondary);
   font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
   transition: background-color 0.16s ease, color 0.16s ease;
 }
 
@@ -655,11 +663,23 @@ a:focus-visible {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 
-.topbar-right {
+.topbar-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.topbar-user {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.btn-label-short {
+  display: none;
 }
 
 .user-badge-pill {
@@ -670,6 +690,7 @@ a:focus-visible {
   border-radius: var(--radius-full);
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
+  min-width: 0;
 }
 
 .avatar-circle {
@@ -1913,8 +1934,21 @@ a:focus-visible {
   width: 100%;
 }
 
+/* Elementos auxiliares del calendario móvil (ocultos en escritorio) */
+.weekday-compact {
+  display: none;
+}
+
+.mobile-cell-indicators {
+  display: none;
+}
+
+.mobile-agenda-panel {
+  display: none;
+}
+
 /* ==========================================================================
-   RESPONSIVE DESIGN
+   RESPONSIVE DESIGN (TABLET Y TELÉFONO)
    ========================================================================== */
 @media (max-width: 1180px) {
   .kanban-grid {
@@ -1922,26 +1956,97 @@ a:focus-visible {
   }
 }
 
-@media (max-width: 960px) {
+/* Tablet y pantallas medianas: TopBar ordenada en 2 filas limpias + calendario en 7 cuadrados */
+@media (max-width: 1080px) {
   .app-shell {
-    padding: 12px 14px 24px;
+    padding: 12px 14px 28px;
+    gap: 12px;
   }
 
-  .calendar-weekdays {
-    display: none;
+  .topbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'brand user'
+      'views actions';
+    align-items: center;
+    row-gap: 10px;
+    column-gap: 10px;
+    padding: 12px 14px;
+  }
+
+  .topbar-brand {
+    grid-area: brand;
+  }
+
+  .topbar-user {
+    grid-area: user;
+    justify-self: end;
+  }
+
+  .topbar-views {
+    grid-area: views;
+    justify-self: start;
+  }
+
+  .topbar-actions {
+    grid-area: actions;
+    margin-left: 0;
+    justify-self: end;
+  }
+
+  .controls-strip {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .filters-right {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .search-box {
+    flex: 1;
+    max-width: 320px;
+  }
+
+  /* Mantener SIEMPRE las 7 columnas en cuadrados en tablet */
+  .calendar-weekday {
+    padding: 9px 8px;
+    text-align: center;
   }
 
   .calendar-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-auto-rows: minmax(120px, auto);
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-auto-rows: minmax(112px, auto);
   }
 
-  .calendar-cell:nth-child(7n) {
-    border-right: 1px solid var(--border-subtle);
+  .calendar-cell {
+    padding: 7px 6px;
+    gap: 6px;
   }
 
-  .calendar-cell:nth-child(2n) {
-    border-right: none;
+  .calendar-cell .editorial-card {
+    padding: 6px 7px 6px 9px;
+    gap: 3px;
+    border-radius: 9px;
+  }
+
+  .calendar-cell .card-drag-grip,
+  .calendar-cell .card-platform-badge,
+  .calendar-cell .card-footer-row {
+    display: none;
+  }
+
+  .calendar-cell .card-status-chip {
+    font-size: 9.5px;
+    padding: 1px 5px;
+  }
+
+  .calendar-cell .card-title {
+    font-size: 11.5px;
+    line-height: 1.25;
   }
 
   .status-selector-grid {
@@ -1949,19 +2054,319 @@ a:focus-visible {
   }
 }
 
+/* Teléfonos (<= 640px): TopBar ultra-limpia, 2x2 contadores, 7 cuadrados compactos + panel del día abajo */
 @media (max-width: 640px) {
+  .app-shell {
+    padding: 10px 10px 28px;
+    gap: 11px;
+  }
+
+  .topbar {
+    padding: 10px 12px;
+    row-gap: 10px;
+    border-radius: var(--radius-md);
+  }
+
+  .brand-mark {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+  }
+
+  .topbar-brand {
+    gap: 9px;
+  }
+
+  .topbar-brand-title {
+    font-size: 16.5px;
+  }
+
+  .topbar-brand-tagline {
+    display: none;
+  }
+
+  .sync-pill {
+    padding: 2px 8px;
+    height: 19px;
+    font-size: 10.5px;
+  }
+
+  .user-badge-pill {
+    padding: 3px 9px 3px 4px;
+    gap: 7px;
+  }
+
+  .user-badge-pill .avatar-circle {
+    width: 26px;
+    height: 26px;
+    font-size: 10.5px;
+  }
+
+  .user-badge-name {
+    font-size: 12px;
+    max-width: 92px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .role-chip {
+    font-size: 9.5px;
+  }
+
+  .topbar-views {
+    padding: 3px;
+  }
+
+  .view-tab {
+    height: 30px;
+    padding: 0 10px;
+    font-size: 12px;
+    gap: 5px;
+  }
+
+  .topbar-actions {
+    gap: 6px;
+  }
+
+  .topbar-action-btn {
+    height: 36px;
+    padding: 0 11px;
+    font-size: 12.5px;
+    gap: 5px;
+  }
+
+  .btn-label-full {
+    display: none;
+  }
+
+  .btn-label-short {
+    display: inline;
+  }
+
+  /* Contadores en cuadrícula 2x2 limpia */
+  .stats-pills-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+    width: 100%;
+  }
+
+  .stat-pill {
+    width: 100%;
+    padding: 8px 10px;
+    gap: 8px;
+    justify-content: space-between;
+  }
+
+  .stat-pill-icon {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+  }
+
+  .stat-pill-label {
+    font-size: 12px;
+    margin-right: auto;
+  }
+
+  .stat-pill-count {
+    font-size: 18px;
+  }
+
+  .filters-right {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .search-box {
+    max-width: none;
+    flex: 1;
+    min-width: 0;
+  }
+
+  /* Calendario en 7 CUADRADOS compactos visibles de un solo vistazo */
+  .calendar-panel {
+    border-radius: var(--radius-lg);
+  }
+
+  .calendar-toolbar {
+    padding: 12px 14px;
+    gap: 10px;
+  }
+
+  .calendar-month-group {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .calendar-month-heading {
+    font-size: 20px;
+    gap: 7px;
+  }
+
+  .calendar-year-num {
+    font-size: 16px;
+  }
+
+  .calendar-hint {
+    display: none;
+  }
+
+  .weekday-full {
+    display: none;
+  }
+
+  .weekday-compact {
+    display: inline;
+  }
+
+  .calendar-weekday {
+    padding: 7px 2px;
+    font-size: 10.5px;
+    border-right: none;
+  }
+
   .calendar-grid {
-    grid-template-columns: 1fr;
-    grid-auto-rows: auto;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    grid-auto-rows: 56px;
   }
 
   .calendar-cell {
-    border-right: none !important;
-    min-height: 92px;
+    padding: 6px 3px 5px;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 5px;
+    cursor: pointer;
+    user-select: none;
   }
 
-  .calendar-cell.outside-month {
+  .calendar-cell.has-cards {
+    background: rgba(255, 255, 255, 0.028);
+  }
+
+  .calendar-cell.is-selected {
+    background: rgba(192, 105, 230, 0.14);
+    box-shadow: inset 0 0 0 1.5px var(--c-orchid);
+  }
+
+  .calendar-cell-header {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .day-number {
+    width: 26px;
+    height: 26px;
+    font-size: 13.5px;
+    border-radius: 8px;
+  }
+
+  .day-today-label,
+  .day-add-btn,
+  .calendar-cell-cards {
     display: none;
+  }
+
+  .mobile-cell-indicators {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 3px;
+    width: 100%;
+    padding: 0 3px;
+  }
+
+  .mobile-cell-bar {
+    width: 12px;
+    height: 4px;
+    border-radius: 99px;
+    display: block;
+  }
+
+  .mobile-cell-more {
+    font-family: var(--font-mono);
+    font-size: 8.5px;
+    color: var(--text-secondary);
+    line-height: 1;
+  }
+
+  /* Panel inferior del día seleccionado / mes en móvil */
+  .mobile-agenda-panel {
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid var(--border-default);
+    background: rgba(13, 11, 17, 0.55);
+  }
+
+  .mobile-agenda-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 11px 12px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+
+  .mobile-agenda-tabs {
+    display: inline-flex;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--bg-input);
+    border: 1px solid var(--border-subtle);
+    gap: 3px;
+    min-width: 0;
+  }
+
+  .mobile-agenda-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 29px;
+    padding: 0 9px;
+    border-radius: 7px;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    font-size: 11.5px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .mobile-agenda-tab.active {
+    background: var(--bg-surface-hover);
+    color: var(--text-primary);
+  }
+
+  .mobile-agenda-body {
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .mobile-agenda-date-caption {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+    text-transform: capitalize;
+  }
+
+  .mobile-agenda-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  .mobile-agenda-empty {
+    padding: 18px 14px;
+    border-radius: 12px;
+    border: 1px dashed var(--border-subtle);
+    color: var(--text-muted);
+    font-size: 12.5px;
+    text-align: center;
+    line-height: 1.5;
   }
 
   .kanban-grid {
@@ -1972,17 +2377,60 @@ a:focus-visible {
     grid-template-columns: 1fr;
   }
 
-  .search-box {
-    width: 100%;
-  }
-
   .login-card {
-    padding: 28px 22px 24px;
+    padding: 28px 20px 24px;
   }
 
-  .day-add-btn {
-    opacity: 1;
-    transform: none;
+  .welcome-card {
+    padding: 30px 22px 26px;
+  }
+
+  .welcome-name {
+    font-size: 28px;
+  }
+
+  .modal-backdrop {
+    padding: 10px;
+  }
+
+  .modal-header,
+  .modal-body,
+  .modal-footer {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .role-notice-bar {
+    font-size: 12px;
+    padding: 9px 12px;
+  }
+}
+
+@media (max-width: 400px) {
+  .topbar {
+    padding: 9px 10px;
+    column-gap: 6px;
+  }
+
+  .view-tab {
+    padding: 0 8px;
+    font-size: 11.5px;
+    gap: 4px;
+  }
+
+  .topbar-action-btn {
+    padding: 0 9px;
+    font-size: 11.5px;
+    gap: 4px;
+  }
+
+  .user-badge-name {
+    max-width: 72px;
+  }
+
+  .mobile-agenda-tab {
+    padding: 0 7px;
+    font-size: 11px;
   }
 }
 

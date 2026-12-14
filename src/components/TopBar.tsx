@@ -45,72 +45,71 @@ export function TopBar({
 }: TopBarProps) {
   return (
     <header className="topbar">
-      <div className="topbar-left">
-        <div className="topbar-brand">
-          <div className="brand-mark">
-            <BrandLogoSvg size={24} />
-          </div>
-          <div>
-            <h1 className="topbar-brand-title">Calendario IBB</h1>
-            <div className="topbar-brand-sub">
-              <span>Contenido & Redes</span>
-              {storageMode === 'supabase' ? (
-                <span className="sync-pill live" title="Sincronizado en tiempo real">
-                  <span className="sync-dot" />
-                  En vivo
-                </span>
-              ) : permissions.canManageSystem ? (
-                <button
-                  type="button"
-                  className="sync-pill local"
-                  onClick={() => onOpenAdmin('supabase')}
-                  title="Falta ejecutar schema.sql en tu proyecto de Supabase"
-                >
-                  <Database size={11} />
-                  Modo local · Configurar SQL
-                </button>
-              ) : (
-                <span className="sync-pill">
-                  <span className="sync-dot" />
-                  Modo local
-                </span>
-              )}
-            </div>
+      <div className="topbar-brand">
+        <div className="brand-mark">
+          <BrandLogoSvg size={24} />
+        </div>
+        <div className="topbar-brand-text">
+          <h1 className="topbar-brand-title">Calendario IBB</h1>
+          <div className="topbar-brand-sub">
+            <span className="topbar-brand-tagline">Contenido &amp; Redes</span>
+            {storageMode === 'supabase' ? (
+              <span className="sync-pill live" title="Sincronizado en tiempo real">
+                <span className="sync-dot" />
+                <span>En vivo</span>
+              </span>
+            ) : permissions.canManageSystem ? (
+              <button
+                type="button"
+                className="sync-pill local"
+                onClick={() => onOpenAdmin('supabase')}
+                title="Falta ejecutar schema.sql en tu proyecto de Supabase"
+              >
+                <Database size={11} />
+                <span>Local · SQL</span>
+              </button>
+            ) : (
+              <span className="sync-pill">
+                <span className="sync-dot" />
+                <span>Local</span>
+              </span>
+            )}
           </div>
         </div>
-
-        <nav className="view-switcher" aria-label="Cambiar vista">
-          <button
-            id="view-calendar-btn"
-            type="button"
-            className={`view-tab ${viewMode === 'calendar' ? 'active' : ''}`}
-            onClick={() => onChangeView('calendar')}
-          >
-            <CalendarDays size={15} />
-            <span>Calendario</span>
-          </button>
-          <button
-            id="view-kanban-btn"
-            type="button"
-            className={`view-tab ${viewMode === 'kanban' ? 'active' : ''}`}
-            onClick={() => onChangeView('kanban')}
-          >
-            <Columns3 size={15} />
-            <span>Tablero</span>
-          </button>
-        </nav>
       </div>
 
-      <div className="topbar-right">
+      <nav className="view-switcher topbar-views" aria-label="Cambiar vista">
+        <button
+          id="view-calendar-btn"
+          type="button"
+          className={`view-tab ${viewMode === 'calendar' ? 'active' : ''}`}
+          onClick={() => onChangeView('calendar')}
+        >
+          <CalendarDays size={15} />
+          <span>Calendario</span>
+        </button>
+        <button
+          id="view-kanban-btn"
+          type="button"
+          className={`view-tab ${viewMode === 'kanban' ? 'active' : ''}`}
+          onClick={() => onChangeView('kanban')}
+        >
+          <Columns3 size={15} />
+          <span>Tablero</span>
+        </button>
+      </nav>
+
+      <div className="topbar-actions">
         {permissions.canCreateCard && (
           <button
             id="create-card-topbar-btn"
             type="button"
-            className="btn btn-primary"
+            className="btn btn-primary topbar-action-btn"
             onClick={onNewCard}
           >
             <Plus size={16} strokeWidth={2.5} />
-            <span>Nueva tarjeta</span>
+            <span className="btn-label-full">Nueva tarjeta</span>
+            <span className="btn-label-short">Nueva</span>
           </button>
         )}
 
@@ -118,14 +117,17 @@ export function TopBar({
           <button
             id="open-admin-panel-btn"
             type="button"
-            className="btn"
+            className="btn topbar-action-btn"
             onClick={() => onOpenAdmin('users')}
           >
             <Settings2 size={15} />
-            <span>Equipo y redes</span>
+            <span className="btn-label-full">Equipo y redes</span>
+            <span className="btn-label-short">Equipo</span>
           </button>
         )}
+      </div>
 
+      <div className="topbar-user">
         <div className="user-badge-pill" title={`Conectado como ${profile.username}`}>
           <div
             className="avatar-circle"
@@ -178,7 +180,7 @@ export function RoleNoticeBanner({
     return (
       <div className="role-notice-bar" role="status">
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-          <Shield size={15} color="#A6B594" />
+          <Shield size={15} color="#A6B594" style={{ flexShrink: 0 }} />
           <span>
             Estás navegando como <strong>Bichito Invasor</strong> (Visitante · solo lectura).
             Puedes abrir cualquier tarjeta, revisar guiones, enlaces de Drive e historial.
@@ -192,7 +194,7 @@ export function RoleNoticeBanner({
     return (
       <div className="role-notice-bar sql-warn" role="status">
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-          <Database size={15} color="#F2A8C9" />
+          <Database size={15} color="#F2A8C9" style={{ flexShrink: 0 }} />
           <span>
             Supabase está conectado, pero aún faltan las tablas en tu base de datos. Ejecuta el
             script SQL para activar la sincronización en vivo para todo el equipo.

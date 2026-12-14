@@ -1,19 +1,34 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import gsap from 'gsap';
-import { ChevronLeft, ChevronRight, Move, Plus } from 'lucide-react';
-import type {
-  CardStatus,
-  ContentCard,
-  PermissionSet,
-  SocialPlatform,
-  TeamUser,
+import { CalendarDays, ChevronLeft, ChevronRight, ListFilter, Move, Plus } from 'lucide-react';
+import {
+  STATUS_CONFIG,
+  type CardStatus,
+  type ContentCard,
+  type PermissionSet,
+  type SocialPlatform,
+  type TeamUser,
 } from '../types';
-import { buildMonthGrid, formatMonthNameES } from '../lib/dateUtils';
+import {
+  buildMonthGrid,
+  formatDateISO,
+  formatFullDateES,
+  formatMonthNameES,
+  formatShortDateES,
+} from '../lib/dateUtils';
 import { prefersReducedMotion } from '../lib/animations';
 import { PopNumber } from './PopNumber';
 import { ContentCardTile } from './ContentCardTile';
 
-const WEEKDAYS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+const WEEKDAYS = [
+  { full: 'Lun', compact: 'L' },
+  { full: 'Mar', compact: 'M' },
+  { full: 'Mié', compact: 'X' },
+  { full: 'Jue', compact: 'J' },
+  { full: 'Vie', compact: 'V' },
+  { full: 'Sáb', compact: 'S' },
+  { full: 'Dom', compact: 'D' },
+];
 
 interface CalendarBoardProps {
   year: number;
@@ -51,11 +66,17 @@ export function CalendarBoard({
   onMoveCardDate,
 }: CalendarBoardProps) {
   const gridRef = useRef<HTMLDivElement>(null);
+  const mobileListRef = useRef<HTMLDivElement>(null);
+  const lastAnimatedMonthRef = useRef(`${year}-${monthIndex}`);
+
   const [dragOverIso, setDragOverIso] = useState<string | null>(null);
   const [draggingCard, setDraggingCard] = useState<ContentCard | null>(null);
+  const [selectedDateIso, setSelectedDateIso] = useState<string>(() => formatDateISO(new Date()));
+  const [mobileAgendaTab, setMobileAgendaTab] = useState<'day' | 'month'>('day');
 
   const cells = useMemo(() => buildMonthGrid(year, monthIndex), [year, monthIndex]);
   const monthLabel = formatMonthNameES(year, monthIndex);
+  const monthPrefix = `${year}-${String(monthIndex + 1).padStart(2, '0')}-`;
 
   const cardsByDate = useMemo(() => {
     const map = new Map<string, ContentCard[]>();
@@ -67,42 +88,88 @@ export function CalendarBoard({
     return map;
   }, [cards]);
 
+  const monthCardsSorted = useMemo(
+    () =>
+      cards
+        .filter((c) => c.scheduled_date.startsWith(monthPrefix))
+        .sort((a, b) => a.scheduled_date.localeCompare(b.scheduled_date)),
+    [cards, monthPrefix]
+  );
+
+  // Asegurar que la fecha seleccionada en vista móvil pertenezca al mes visible
+  const activeSelectedIso = useMemo(() => {
+    if (selectedDateIso.startsWith(monthPrefix)) return selectedDateIso;
+    const todayCell = cells.find((c) => c.isToday && c.isCurrentMonth);
+    if (todayCell) return todayCell.iso;
+    if (monthCardsSorted.length > 0) return monthCardsSorted[0].scheduled_date;
+    return `${monthPrefix}01`;
+  }, [selectedDateIso, monthPrefix, cells, monthCardsSorted]);
+
+  const selectedDayCards = cardsByDate.get(activeSelectedIso) || [];
+
+  // Animación solo cuando el usuario cambia de mes (nunca compite con la entrada de inicio de sesión)
   useEffect(() => {
+    const monthKey = `${year}-${monthIndex}`;
+    if (lastAnimatedMonthRef.current === monthKey) return;
+    lastAnimatedMonthRef.current = monthKey;
+
     const grid = gridRef.current;
     if (!grid || prefersReducedMotion()) return;
 
-    const ctx = gsap.context(() => {
-      gsap.fromTo(
-        '.calendar-cell .day-number',
-        { scale: 0.55, opacity: 0, y: 6 },
+    const dayNums = grid.querySelectorAll('.calendar-cell .day-number');
+    const cardNodes = grid.querySelectorAll('.calendar-cell .editorial-card');
+    const tl = gsap.timeline();
+
+    if (dayNums.length > 0) {
+      tl.fromTo(
+        dayNums,
+        { scale: 0.65, opacity: 0, y: 5 },
         {
           scale: 1,
           opacity: 1,
           y: 0,
-          duration: 0.42,
-          stagger: { amount: 0.24, from: direction < 0 ? 'end' : 'start' },
-          ease: 'back.out(2)',
-          clearProps: 'transform',
-        }
+          duration: 0.36,
+          stagger: { amount: 0.18, from: direction < 0 ? 'end' : 'start' },
+          ease: 'back.out(1.8)',
+          clearProps: 'opacity,transform',
+        },
+        0
       );
+    }
 
-      gsap.fromTo(
-        '.calendar-cell .editorial-card',
-        { opacity: 0, x: direction === 0 ? 0 : direction * 18, y: 10 },
+    if (cardNodes.length > 0) {
+      tl.fromTo(
+        cardNodes,
+        { opacity: 0, x: direction === 0 ? 0 : direction * 16, y: 8 },
         {
           opacity: 1,
           x: 0,
           y: 0,
-          duration: 0.44,
-          stagger: 0.035,
+          duration: 0.4,
+          stagger: 0.03,
           ease: 'power3.out',
-          clearProps: 'transform',
-        }
+          clearProps: 'opacity,transform',
+        },
+        0.04
       );
-    }, grid);
+    }
 
-    return () => ctx.revert();
+    return () => {
+      tl.progress(1).kill();
+    };
   }, [year, monthIndex, direction]);
+
+  const handleSelectCell = (dateIso: string) => {
+    setSelectedDateIso(dateIso);
+    setMobileAgendaTab('day');
+    if (mobileListRef.current && !prefersReducedMotion()) {
+      gsap.fromTo(
+        mobileListRef.current,
+        { opacity: 0.5, y: 8 },
+        { opacity: 1, y: 0, duration: 0.28, ease: 'power2.out', clearProps: 'opacity,transform' }
+      );
+    }
+  };
 
   const handleDropOnCell = (e: React.DragEvent, targetIso: string) => {
     e.preventDefault();
@@ -116,6 +183,8 @@ export function CalendarBoard({
 
     onMoveCardDate(found, targetIso);
   };
+
+  const agendaCards = mobileAgendaTab === 'day' ? selectedDayCards : monthCardsSorted;
 
   return (
     <section className="calendar-panel" aria-label={`Calendario de ${monthLabel} ${year}`}>
@@ -163,8 +232,9 @@ export function CalendarBoard({
 
       <div className="calendar-weekdays" aria-hidden="true">
         {WEEKDAYS.map((day) => (
-          <div key={day} className="calendar-weekday">
-            {day}
+          <div key={day.full} className="calendar-weekday">
+            <span className="weekday-full">{day.full}</span>
+            <span className="weekday-compact">{day.compact}</span>
           </div>
         ))}
       </div>
@@ -173,14 +243,18 @@ export function CalendarBoard({
         {cells.map((cell) => {
           const dayCards = cardsByDate.get(cell.iso) || [];
           const isDropTarget = dragOverIso === cell.iso && permissions.canMoveDate;
+          const isSelected = activeSelectedIso === cell.iso;
 
           return (
             <div
               key={cell.iso}
               className={`calendar-cell ${cell.isCurrentMonth ? '' : 'outside-month'} ${
                 cell.isToday ? 'is-today' : ''
+              } ${isSelected ? 'is-selected' : ''} ${
+                dayCards.length > 0 ? 'has-cards' : ''
               } ${isDropTarget ? 'drag-over' : ''}`}
               data-date={cell.iso}
+              onClick={() => handleSelectCell(cell.iso)}
               onDragOver={(e) => {
                 if (!permissions.canMoveDate) return;
                 e.preventDefault();
@@ -204,7 +278,10 @@ export function CalendarBoard({
                   <button
                     type="button"
                     className="day-add-btn"
-                    onClick={() => onCreateOnDate(cell.iso)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onCreateOnDate(cell.iso);
+                    }}
                     title={`Añadir tarjeta el ${cell.dayNumber}`}
                     aria-label={`Añadir tarjeta el ${cell.iso}`}
                   >
@@ -213,6 +290,7 @@ export function CalendarBoard({
                 )}
               </div>
 
+              {/* Vista escritorio y tablet: tarjetas dentro del cuadro */}
               <div className="calendar-cell-cards">
                 {dayCards.map((card) => (
                   <ContentCardTile
@@ -236,9 +314,99 @@ export function CalendarBoard({
                   <div className="drop-hint-slot">Soltar aquí</div>
                 )}
               </div>
+
+              {/* Vista teléfono: indicadores de color dentro del cuadro compacto */}
+              {dayCards.length > 0 && (
+                <div className="mobile-cell-indicators" aria-hidden="true">
+                  {dayCards.slice(0, 3).map((card) => (
+                    <span
+                      key={card.id}
+                      className="mobile-cell-bar"
+                      style={{ background: STATUS_CONFIG[card.status].color }}
+                    />
+                  ))}
+                  {dayCards.length > 3 && (
+                    <span className="mobile-cell-more">+{dayCards.length - 3}</span>
+                  )}
+                </div>
+              )}
             </div>
           );
         })}
+      </div>
+
+      {/* Panel inferior de tarjetas del día seleccionado (solo en teléfono <= 640px) */}
+      <div className="mobile-agenda-panel" aria-label="Tarjetas del día seleccionado">
+        <div className="mobile-agenda-header">
+          <div className="mobile-agenda-tabs" role="tablist">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mobileAgendaTab === 'day'}
+              className={`mobile-agenda-tab ${mobileAgendaTab === 'day' ? 'active' : ''}`}
+              onClick={() => setMobileAgendaTab('day')}
+            >
+              <CalendarDays size={13} />
+              <span>
+                {formatShortDateES(activeSelectedIso)} ({selectedDayCards.length})
+              </span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mobileAgendaTab === 'month'}
+              className={`mobile-agenda-tab ${mobileAgendaTab === 'month' ? 'active' : ''}`}
+              onClick={() => setMobileAgendaTab('month')}
+            >
+              <ListFilter size={13} />
+              <span>Todo el mes ({monthCardsSorted.length})</span>
+            </button>
+          </div>
+
+          {permissions.canCreateCard && (
+            <button
+              type="button"
+              className="btn btn-sm btn-primary"
+              onClick={() => onCreateOnDate(activeSelectedIso)}
+            >
+              <Plus size={14} strokeWidth={2.5} />
+              <span>Añadir</span>
+            </button>
+          )}
+        </div>
+
+        <div ref={mobileListRef} className="mobile-agenda-body">
+          <div className="mobile-agenda-date-caption">
+            {mobileAgendaTab === 'day'
+              ? formatFullDateES(activeSelectedIso)
+              : `Todas las publicaciones de ${monthLabel} ${year}`}
+          </div>
+
+          {agendaCards.length === 0 ? (
+            <div className="mobile-agenda-empty">
+              {mobileAgendaTab === 'day'
+                ? 'No hay publicaciones programadas para este día. Toca otro día con marcador de color o añade una nueva.'
+                : 'No hay publicaciones en este mes con los filtros actuales.'}
+            </div>
+          ) : (
+            <div className="mobile-agenda-cards">
+              {agendaCards.map((card) => (
+                <ContentCardTile
+                  key={card.id}
+                  card={card}
+                  platforms={platforms}
+                  users={users}
+                  permissions={permissions}
+                  showDateBadge={mobileAgendaTab === 'month'}
+                  compact={false}
+                  justDropped={lastMovedCardId === card.id}
+                  onOpenCard={onOpenCard}
+                  onQuickStatusChange={onQuickStatusChange}
+                />
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </section>
   );

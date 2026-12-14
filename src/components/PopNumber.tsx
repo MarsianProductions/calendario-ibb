@@ -34,7 +34,7 @@ export function PopNumber({ value, className = '', popKey }: PopNumberProps) {
         filter: 'blur(0px)',
         duration: 0.52,
         ease: 'back.out(2.4)',
-        clearProps: 'filter,transform',
+        clearProps: 'opacity,filter,transform',
       }
     );
   }, [value, popKey]);

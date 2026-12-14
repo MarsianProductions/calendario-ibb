@@ -56,7 +56,7 @@ export default function App() {
 
   const [profile, setProfile] = useState<ActiveProfile | null>(null);
   const [welcomeProfile, setWelcomeProfile] = useState<ActiveProfile | null>(null);
-  const [playAppEntrance, setPlayAppEntrance] = useState(false);
+  const [entranceRunId, setEntranceRunId] = useState(0);
   const [viewMode, setViewMode] = useState<ViewMode>('calendar');
   const appShellRef = useRef<HTMLDivElement>(null);
 
@@ -143,125 +143,144 @@ export default function App() {
     };
   }, [applyBootstrapPayload]);
 
-  // Coreografía de entrada de toda la app (solo una vez justo después de la tarjeta de bienvenida)
+  // Coreografía de entrada de toda la app (solo una vez tras la tarjeta de bienvenida; sin revert al finalizar)
   useEffect(() => {
-    if (!playAppEntrance || !profile) return;
+    if (entranceRunId === 0) return;
     const shell = appShellRef.current;
-    if (!shell || prefersReducedMotion()) {
-      const id = window.setTimeout(() => setPlayAppEntrance(false), 0);
-      return () => window.clearTimeout(id);
-    }
+    if (!shell || prefersReducedMotion()) return;
 
-    const ctx = gsap.context(() => {
-      const tl = gsap.timeline({
-        onComplete: () => setPlayAppEntrance(false),
-      });
+    const topbar = shell.querySelector('.topbar');
+    const notice = shell.querySelector('.role-notice-bar');
+    const statPills = shell.querySelectorAll('.controls-strip .stat-pill');
+    const filtersRight = shell.querySelector('.controls-strip .filters-right');
+    const mainPanels = shell.querySelectorAll('.calendar-panel, .kanban-grid');
+    const cells = shell.querySelectorAll('.calendar-cell');
+    const cardEls = shell.querySelectorAll('.editorial-card');
 
+    const tl = gsap.timeline();
+
+    if (topbar) {
       tl.fromTo(
-        '.topbar',
-        { opacity: 0, y: -30, scale: 0.97, filter: 'blur(14px)' },
+        topbar,
+        { opacity: 0, y: -26, scale: 0.98, filter: 'blur(12px)' },
         {
           opacity: 1,
           y: 0,
           scale: 1,
           filter: 'blur(0px)',
-          duration: 0.56,
+          duration: 0.52,
           ease: 'power4.out',
-          clearProps: 'filter,transform',
+          clearProps: 'opacity,filter,transform',
         },
         0
       );
+    }
 
-      if (shell.querySelector('.role-notice-bar')) {
-        tl.fromTo(
-          '.role-notice-bar',
-          { opacity: 0, y: -14, filter: 'blur(8px)' },
-          {
-            opacity: 1,
-            y: 0,
-            filter: 'blur(0px)',
-            duration: 0.44,
-            ease: 'power3.out',
-            clearProps: 'filter,transform',
-          },
-          0.1
-        );
-      }
-
+    if (notice) {
       tl.fromTo(
-        '.controls-strip .stat-pill',
-        { opacity: 0, y: 20, scale: 0.84, filter: 'blur(8px)' },
+        notice,
+        { opacity: 0, y: -12, filter: 'blur(6px)' },
+        {
+          opacity: 1,
+          y: 0,
+          filter: 'blur(0px)',
+          duration: 0.42,
+          ease: 'power3.out',
+          clearProps: 'opacity,filter,transform',
+        },
+        0.08
+      );
+    }
+
+    if (statPills.length > 0) {
+      tl.fromTo(
+        statPills,
+        { opacity: 0, y: 18, scale: 0.86, filter: 'blur(6px)' },
         {
           opacity: 1,
           y: 0,
           scale: 1,
           filter: 'blur(0px)',
-          duration: 0.5,
-          stagger: 0.06,
-          ease: 'back.out(1.9)',
-          clearProps: 'filter,transform',
+          duration: 0.48,
+          stagger: 0.055,
+          ease: 'back.out(1.8)',
+          clearProps: 'opacity,filter,transform',
         },
-        0.14
-      )
-        .fromTo(
-          '.controls-strip .filters-right',
-          { opacity: 0, x: 20, filter: 'blur(6px)' },
-          {
-            opacity: 1,
-            x: 0,
-            filter: 'blur(0px)',
-            duration: 0.48,
-            ease: 'power3.out',
-            clearProps: 'filter,transform',
-          },
-          0.22
-        )
-        .fromTo(
-          '.calendar-panel, .kanban-grid',
-          { opacity: 0, y: 38, scale: 0.965, filter: 'blur(14px)' },
-          {
-            opacity: 1,
-            y: 0,
-            scale: 1,
-            filter: 'blur(0px)',
-            duration: 0.66,
-            ease: 'power3.out',
-            clearProps: 'filter,transform',
-          },
-          0.24
-        )
-        .fromTo(
-          '.calendar-cell',
-          { opacity: 0, y: 12 },
-          {
-            opacity: 1,
-            y: 0,
-            duration: 0.38,
-            stagger: { amount: 0.34, from: 'start' },
-            ease: 'power2.out',
-            clearProps: 'transform',
-          },
-          0.34
-        )
-        .fromTo(
-          '.editorial-card',
-          { opacity: 0, scale: 0.82, y: 16, filter: 'blur(6px)' },
-          {
-            opacity: 1,
-            scale: 1,
-            y: 0,
-            filter: 'blur(0px)',
-            duration: 0.48,
-            stagger: 0.05,
-            ease: 'back.out(1.85)',
-            clearProps: 'filter,transform',
-          },
-          0.46
-        );
-    }, shell);
+        0.12
+      );
+    }
 
-    return () => ctx.revert();
-  }, [playAppEntrance, profile]);
+    if (filtersRight) {
+      tl.fromTo(
+        filtersRight,
+        { opacity: 0, x: 16, filter: 'blur(6px)' },
+        {
+          opacity: 1,
+          x: 0,
+          filter: 'blur(0px)',
+          duration: 0.44,
+          ease: 'power3.out',
+          clearProps: 'opacity,filter,transform',
+        },
+        0.2
+      );
+    }
+
+    if (mainPanels.length > 0) {
+      tl.fromTo(
+        mainPanels,
+        { opacity: 0, y: 32, scale: 0.97, filter: 'blur(12px)' },
+        {
+          opacity: 1,
+          y: 0,
+          scale: 1,
+          filter: 'blur(0px)',
+          duration: 0.6,
+          ease: 'power3.out',
+          clearProps: 'opacity,filter,transform',
+        },
+        0.22
+      );
+    }
+
+    if (cells.length > 0) {
+      tl.fromTo(
+        cells,
+        { opacity: 0, y: 10 },
+        {
+          opacity: 1,
+          y: 0,
+          duration: 0.34,
+          stagger: { amount: 0.28, from: 'start' },
+          ease: 'power2.out',
+          clearProps: 'opacity,transform',
+        },
+        0.3
+      );
+    }
+
+    if (cardEls.length > 0) {
+      tl.fromTo(
+        cardEls,
+        { opacity: 0, scale: 0.84, y: 14, filter: 'blur(6px)' },
+        {
+          opacity: 1,
+          scale: 1,
+          y: 0,
+          filter: 'blur(0px)',
+          duration: 0.46,
+          stagger: 0.045,
+          ease: 'back.out(1.8)',
+          clearProps: 'opacity,filter,transform',
+        },
+        0.42
+      );
+    }
+
+    return () => {
+      tl.progress(1).kill();
+    };
+  }, [entranceRunId]);
 
   // Suscripción en tiempo real cuando Supabase está activo
   useEffect(() => {
@@ -338,7 +357,7 @@ export default function App() {
     setWelcomeProfile((pending) => {
       if (pending) {
         setProfile(pending);
-        setPlayAppEntrance(true);
+        setEntranceRunId((n) => n + 1);
       }
       return null;
     });
@@ -348,7 +367,7 @@ export default function App() {
     localStorage.removeItem(SESSION_STORAGE_KEY);
     setProfile(null);
     setWelcomeProfile(null);
-    setPlayAppEntrance(false);
+    setEntranceRunId(0);
     setModalState({ open: false });
     setAdminPanel({ open: false, tab: 'users' });
   };
