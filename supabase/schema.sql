@@ -1,0 +1,159 @@
+-- ============================================================================
+-- CALENDARIO IBB — Esquema de base de datos para Supabase
+-- Ejecuta este archivo completo en: Supabase Dashboard -> SQL Editor -> Run
+-- ============================================================================
+
+-- 1. Extensiones necesarias
+create extension if not exists "pgcrypto";
+
+-- 2. Tabla de usuarios del equipo (acceso por usuario único sin contraseña)
+create table if not exists public.team_users (
+  id uuid primary key default gen_random_uuid(),
+  real_name text not null,
+  username text not null unique,
+  role text not null check (role in ('admin', 'editor')),
+  avatar_color text not null default '#C069E6',
+  created_at timestamptz not null default now()
+);
+
+-- 3. Tabla de redes sociales gestionables por Administradores
+create table if not exists public.social_platforms (
+  id uuid primary key default gen_random_uuid(),
+  slug text not null unique,
+  name text not null,
+  accent_color text not null default '#C069E6',
+  is_active boolean not null default true,
+  created_at timestamptz not null default now()
+);
+
+-- 4. Tabla de tarjetas editoriales del calendario
+create table if not exists public.content_cards (
+  id uuid primary key default gen_random_uuid(),
+  title text not null,
+  description text not null default '',
+  scheduled_date date not null,
+  status text not null default 'grabando'
+    check (status in ('grabando', 'editando', 'publicado', 'cancelado')),
+  platform text not null default 'instagram',
+  format text not null default 'Reel',
+  drive_url text not null default '',
+  created_by_id uuid references public.team_users(id) on delete set null,
+  created_by_username text not null,
+  updated_by_username text not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+-- 5. Historial de cambios por tarjeta (quién hizo qué y cuándo)
+create table if not exists public.card_activity (
+  id uuid primary key default gen_random_uuid(),
+  card_id uuid not null references public.content_cards(id) on delete cascade,
+  actor_username text not null,
+  actor_role text not null,
+  action_type text not null,
+  summary text not null,
+  created_at timestamptz not null default now()
+);
+
+-- Índices para consultas rápidas por mes y tarjeta
+create index if not exists idx_content_cards_scheduled_date
+  on public.content_cards (scheduled_date);
+create index if not exists idx_content_cards_status
+  on public.content_cards (status);
+create index if not exists idx_card_activity_card_id
+  on public.card_activity (card_id, created_at desc);
+
+-- Trigger para actualizar updated_at automáticamente
+create or replace function public.set_updated_at()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_content_cards_updated_at on public.content_cards;
+create trigger trg_content_cards_updated_at
+  before update on public.content_cards
+  for each row execute function public.set_updated_at();
+
+-- 6. Row Level Security (acceso directo del equipo sin contraseñas)
+alter table public.team_users enable row level security;
+alter table public.social_platforms enable row level security;
+alter table public.content_cards enable row level security;
+alter table public.card_activity enable row level security;
+
+drop policy if exists "team_users_public_access" on public.team_users;
+create policy "team_users_public_access"
+  on public.team_users for all
+  using (true)
+  with check (true);
+
+drop policy if exists "social_platforms_public_access" on public.social_platforms;
+create policy "social_platforms_public_access"
+  on public.social_platforms for all
+  using (true)
+  with check (true);
+
+drop policy if exists "content_cards_public_access" on public.content_cards;
+create policy "content_cards_public_access"
+  on public.content_cards for all
+  using (true)
+  with check (true);
+
+drop policy if exists "card_activity_public_access" on public.card_activity;
+create policy "card_activity_public_access"
+  on public.card_activity for all
+  using (true)
+  with check (true);
+
+-- 7. Habilitar Realtime para sincronización en vivo entre todo el equipo
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and tablename = 'team_users'
+  ) then
+    alter publication supabase_realtime add table public.team_users;
+  end if;
+
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and tablename = 'social_platforms'
+  ) then
+    alter publication supabase_realtime add table public.social_platforms;
+  end if;
+
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and tablename = 'content_cards'
+  ) then
+    alter publication supabase_realtime add table public.content_cards;
+  end if;
+
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and tablename = 'card_activity'
+  ) then
+    alter publication supabase_realtime add table public.card_activity;
+  end if;
+end $$;
+
+-- 8. Datos iniciales del equipo (5 perfiles)
+insert into public.team_users (real_name, username, role, avatar_color)
+values
+  ('Mateo', 'Marsian Productions', 'admin', '#C069E6'),
+  ('David', 'Jefesito', 'admin', '#751D49'),
+  ('Michelle', 'Mishh', 'editor', '#5AE3C6'),
+  ('Alexandra', 'Alexa', 'editor', '#A6B594'),
+  ('Sol', 'Solecito', 'editor', '#6899B2')
+on conflict (username) do nothing;
+
+-- 9. Redes sociales iniciales (Instagram activa, YouTube lista para activar)
+insert into public.social_platforms (slug, name, accent_color, is_active)
+values
+  ('instagram', 'Instagram', '#C069E6', true),
+  ('youtube', 'YouTube', '#751D49', false)
+on conflict (slug) do nothing;
