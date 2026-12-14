@@ -79,7 +79,13 @@ create trigger trg_content_cards_updated_at
   before update on public.content_cards
   for each row execute function public.set_updated_at();
 
--- 6. Row Level Security (acceso directo del equipo sin contraseñas)
+-- 6. Permisos de tabla + Row Level Security (acceso directo del equipo sin contraseñas)
+grant usage on schema public to anon, authenticated;
+grant select, insert, update, delete on table public.team_users to anon, authenticated;
+grant select, insert, update, delete on table public.social_platforms to anon, authenticated;
+grant select, insert, update, delete on table public.content_cards to anon, authenticated;
+grant select, insert, update, delete on table public.card_activity to anon, authenticated;
+
 alter table public.team_users enable row level security;
 alter table public.social_platforms enable row level security;
 alter table public.content_cards enable row level security;
@@ -88,24 +94,28 @@ alter table public.card_activity enable row level security;
 drop policy if exists "team_users_public_access" on public.team_users;
 create policy "team_users_public_access"
   on public.team_users for all
+  to anon, authenticated
   using (true)
   with check (true);
 
 drop policy if exists "social_platforms_public_access" on public.social_platforms;
 create policy "social_platforms_public_access"
   on public.social_platforms for all
+  to anon, authenticated
   using (true)
   with check (true);
 
 drop policy if exists "content_cards_public_access" on public.content_cards;
 create policy "content_cards_public_access"
   on public.content_cards for all
+  to anon, authenticated
   using (true)
   with check (true);
 
 drop policy if exists "card_activity_public_access" on public.card_activity;
 create policy "card_activity_public_access"
   on public.card_activity for all
+  to anon, authenticated
   using (true)
   with check (true);
 
@@ -157,3 +167,6 @@ values
   ('instagram', 'Instagram', '#C069E6', true),
   ('youtube', 'YouTube', '#751D49', false)
 on conflict (slug) do nothing;
+
+-- 10. Recargar caché del esquema de API de Supabase
+notify pgrst, 'reload schema';
