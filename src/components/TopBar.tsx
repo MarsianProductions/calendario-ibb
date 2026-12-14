@@ -1,4 +1,5 @@
 import {
+  Award,
   CalendarDays,
   Columns3,
   Crown,
@@ -54,22 +55,25 @@ export function TopBar({
             <div className="topbar-brand-sub">
               <span>Contenido & Redes</span>
               {storageMode === 'supabase' ? (
-                <span className="sync-pill live" title="Sincronizado en tiempo real con Supabase">
+                <span className="sync-pill live" title="Sincronizado en tiempo real">
                   <span className="sync-dot" />
                   En vivo
                 </span>
-              ) : (
+              ) : permissions.canManageSystem ? (
                 <button
                   type="button"
                   className="sync-pill local"
-                  onClick={() =>
-                    permissions.canManageUsers ? onOpenAdmin('supabase') : undefined
-                  }
+                  onClick={() => onOpenAdmin('supabase')}
                   title="Falta ejecutar schema.sql en tu proyecto de Supabase"
                 >
                   <Database size={11} />
-                  Modo local {permissions.canManageUsers ? '· Configurar SQL' : ''}
+                  Modo local · Configurar SQL
                 </button>
+              ) : (
+                <span className="sync-pill">
+                  <span className="sync-dot" />
+                  Modo local
+                </span>
               )}
             </div>
           </div>
@@ -136,6 +140,7 @@ export function TopBar({
             <span className="user-badge-name">{profile.username}</span>
             <span className={`role-chip ${profile.role}`}>
               {profile.role === 'admin' && <Crown size={10} />}
+              {profile.role === 'producer' && <Award size={10} />}
               {profile.role === 'editor' && <UserCheck size={10} />}
               {profile.role === 'visitor' && <Sparkles size={10} />}
               {ROLE_LABELS[profile.role]}
@@ -160,10 +165,12 @@ export function TopBar({
 
 export function RoleNoticeBanner({
   profile,
+  permissions,
   storageMode,
   onOpenSql,
 }: {
   profile: ActiveProfile;
+  permissions: PermissionSet;
   storageMode: StorageMode;
   onOpenSql: () => void;
 }) {
@@ -181,7 +188,7 @@ export function RoleNoticeBanner({
     );
   }
 
-  if (storageMode === 'local' && profile.role === 'admin') {
+  if (storageMode === 'local' && permissions.canManageSystem) {
     return (
       <div className="role-notice-bar sql-warn" role="status">
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>

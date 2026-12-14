@@ -58,6 +58,48 @@ export function firePublishedConfetti(originEl?: HTMLElement | null): void {
 }
 
 /**
+ * Explosión de confetti de bienvenida al iniciar sesión con la paleta oficial
+ */
+export function fireWelcomeConfetti(): void {
+  if (prefersReducedMotion()) return;
+
+  // Ráfaga central
+  confetti({
+    particleCount: 70,
+    spread: 84,
+    startVelocity: 42,
+    ticks: 210,
+    gravity: 0.88,
+    scalar: 1.02,
+    colors: [...PALETTE_HEX, '#FFFFFF'],
+    origin: { x: 0.5, y: 0.56 },
+    zIndex: 220,
+  });
+
+  // Cañones laterales escalonados
+  window.setTimeout(() => {
+    confetti({
+      particleCount: 44,
+      angle: 62,
+      spread: 60,
+      startVelocity: 44,
+      colors: ['#C069E6', '#5AE3C6', '#A6B594', '#FFFFFF'],
+      origin: { x: 0.14, y: 0.72 },
+      zIndex: 220,
+    });
+    confetti({
+      particleCount: 44,
+      angle: 118,
+      spread: 60,
+      startVelocity: 44,
+      colors: ['#751D49', '#6899B2', '#5AE3C6', '#C069E6'],
+      origin: { x: 0.86, y: 0.72 },
+      zIndex: 220,
+    });
+  }, 190);
+}
+
+/**
  * Pulso táctil con GSAP al hacer clic en una tarjeta o botón
  */
 export function animateCardTap(el: HTMLElement | null): void {

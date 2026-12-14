@@ -9,6 +9,7 @@ import {
   type ContentFormat,
   type SocialPlatform,
   type StorageMode,
+  type TeamRole,
   type TeamUser,
 } from '../types';
 
@@ -43,7 +44,7 @@ function getDefaultUsers(): TeamUser[] {
       id: '00000000-0000-4000-8000-000000000002',
       real_name: 'David',
       username: 'Jefesito',
-      role: 'admin',
+      role: 'producer',
       avatar_color: '#751D49',
       created_at: now,
     },
@@ -558,7 +559,7 @@ export async function createUserRecord(
   input: {
     real_name: string;
     username: string;
-    role: 'admin' | 'editor';
+    role: TeamRole;
     avatar_color: string;
   }
 ): Promise<TeamUser> {
@@ -604,7 +605,7 @@ export async function createUserRecord(
 export async function updateUserRoleRecord(
   mode: StorageMode,
   userId: string,
-  role: 'admin' | 'editor'
+  role: TeamRole
 ): Promise<TeamUser> {
   if (mode === 'supabase') {
     const { data, error } = await supabase

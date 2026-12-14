@@ -20,6 +20,7 @@ interface LoginGateProps {
 export function LoginGate({ users, storageMode, onLogin }: LoginGateProps) {
   const [usernameInput, setUsernameInput] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+  const [exiting, setExiting] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
   const spotRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -71,8 +72,29 @@ export function LoginGate({ users, storageMode, onLogin }: LoginGateProps) {
     });
   };
 
+  const transitionIntoApp = (nextProfile: ActiveProfile) => {
+    if (exiting) return;
+    setExiting(true);
+    const card = cardRef.current;
+    if (!card || prefersReducedMotion()) {
+      onLogin(nextProfile);
+      return;
+    }
+
+    gsap.to(card, {
+      opacity: 0,
+      scale: 0.9,
+      y: -26,
+      filter: 'blur(16px)',
+      duration: 0.36,
+      ease: 'power3.in',
+      onComplete: () => onLogin(nextProfile),
+    });
+  };
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
+    if (exiting) return;
     const trimmed = usernameInput.trim();
 
     if (!trimmed) {
@@ -82,7 +104,7 @@ export function LoginGate({ users, storageMode, onLogin }: LoginGateProps) {
     }
 
     if (trimmed.toLowerCase() === VISITOR_PROFILE.username.toLowerCase()) {
-      onLogin(VISITOR_PROFILE);
+      transitionIntoApp(VISITOR_PROFILE);
       return;
     }
 
@@ -96,7 +118,7 @@ export function LoginGate({ users, storageMode, onLogin }: LoginGateProps) {
     }
 
     setErrorMsg('');
-    onLogin({
+    transitionIntoApp({
       id: matched.id,
       real_name: matched.real_name,
       username: matched.username,
@@ -173,6 +195,7 @@ export function LoginGate({ users, storageMode, onLogin }: LoginGateProps) {
             id="login-submit-btn"
             type="submit"
             className="btn btn-primary login-submit-btn"
+            disabled={exiting}
           >
             <span>Entrar al calendario</span>
             <ArrowRight size={17} />
@@ -185,7 +208,8 @@ export function LoginGate({ users, storageMode, onLogin }: LoginGateProps) {
           id="visitor-entry-btn"
           type="button"
           className="visitor-entry-btn"
-          onClick={() => onLogin(VISITOR_PROFILE)}
+          disabled={exiting}
+          onClick={() => transitionIntoApp(VISITOR_PROFILE)}
         >
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '9px' }}>
             <Bug size={17} color="#5AE3C6" />

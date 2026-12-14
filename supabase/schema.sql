@@ -11,10 +11,15 @@ create table if not exists public.team_users (
   id uuid primary key default gen_random_uuid(),
   real_name text not null,
   username text not null unique,
-  role text not null check (role in ('admin', 'editor')),
+  role text not null check (role in ('admin', 'producer', 'editor')),
   avatar_color text not null default '#C069E6',
   created_at timestamptz not null default now()
 );
+
+-- Asegurar compatibilidad si la tabla ya existía solo con admin/editor
+alter table public.team_users drop constraint if exists team_users_role_check;
+alter table public.team_users
+  add constraint team_users_role_check check (role in ('admin', 'producer', 'editor'));
 
 -- 3. Tabla de redes sociales gestionables por Administradores
 create table if not exists public.social_platforms (
@@ -155,11 +160,13 @@ end $$;
 insert into public.team_users (real_name, username, role, avatar_color)
 values
   ('Mateo', 'Marsian Productions', 'admin', '#C069E6'),
-  ('David', 'Jefesito', 'admin', '#751D49'),
+  ('David', 'Jefesito', 'producer', '#751D49'),
   ('Michelle', 'Mishh', 'editor', '#5AE3C6'),
   ('Alexandra', 'Alexa', 'editor', '#A6B594'),
   ('Sol', 'Solecito', 'editor', '#6899B2')
 on conflict (username) do nothing;
+
+update public.team_users set role = 'producer' where username = 'Jefesito';
 
 -- 9. Redes sociales iniciales (Instagram activa, YouTube lista para activar)
 insert into public.social_platforms (slug, name, accent_color, is_active)

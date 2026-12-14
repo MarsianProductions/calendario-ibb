@@ -19,8 +19,10 @@ import {
   PALETTE_COLORS,
   type ActiveProfile,
   type ContentCard,
+  type PermissionSet,
   type SocialPlatform,
   type StorageMode,
+  type TeamRole,
   type TeamUser,
 } from '../types';
 import { SCHEMA_SQL } from '../lib/schemaSql';
@@ -31,6 +33,7 @@ import { PlatformIcon } from './Icons';
 interface AdminPanelModalProps {
   initialTab: 'users' | 'platforms' | 'supabase';
   currentProfile: ActiveProfile;
+  permissions: PermissionSet;
   users: TeamUser[];
   platforms: SocialPlatform[];
   cards: ContentCard[];
@@ -40,10 +43,10 @@ interface AdminPanelModalProps {
   onCreateUser: (input: {
     real_name: string;
     username: string;
-    role: 'admin' | 'editor';
+    role: TeamRole;
     avatar_color: string;
   }) => Promise<void>;
-  onUpdateUserRole: (userId: string, role: 'admin' | 'editor') => Promise<void>;
+  onUpdateUserRole: (userId: string, role: TeamRole) => Promise<void>;
   onDeleteUser: (userId: string) => Promise<void>;
   onTogglePlatform: (platformId: string, isActive: boolean) => Promise<void>;
   onCreatePlatform: (input: { name: string; accent_color: string }) => Promise<void>;
@@ -53,6 +56,7 @@ interface AdminPanelModalProps {
 export function AdminPanelModal({
   initialTab,
   currentProfile,
+  permissions,
   users,
   platforms,
   cards,
@@ -69,12 +73,14 @@ export function AdminPanelModal({
   const backdropRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
-  const [tab, setTab] = useState<'users' | 'platforms' | 'supabase'>(initialTab);
+  const safeInitialTab =
+    initialTab === 'supabase' && !permissions.canManageSystem ? 'users' : initialTab;
+  const [tab, setTab] = useState<'users' | 'platforms' | 'supabase'>(safeInitialTab);
 
   // Form nuevo usuario
   const [realName, setRealName] = useState('');
   const [username, setUsername] = useState('');
-  const [role, setRole] = useState<'admin' | 'editor'>('editor');
+  const [role, setRole] = useState<TeamRole>('editor');
   const [avatarColor, setAvatarColor] = useState<string>(PALETTE_COLORS[0].hex);
   const [userError, setUserError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -106,13 +112,16 @@ export function AdminPanelModal({
       setUserError('Bichito Invasor está reservado para el perfil visitante.');
       return;
     }
+    const safeRole: TeamRole =
+      !permissions.canManageSystem && role === 'admin' ? 'producer' : role;
+
     setBusy(true);
     setUserError('');
     try {
       await onCreateUser({
         real_name: realName,
         username,
-        role,
+        role: safeRole,
         avatar_color: avatarColor,
       });
       setRealName('');
@@ -180,10 +189,12 @@ export function AdminPanelModal({
         <div className="modal-header">
           <div>
             <h2 id="admin-panel-title" className="modal-title">
-              Panel de Administración
+              {permissions.canManageSystem ? 'Panel de Admin' : 'Equipo y Redes'}
             </h2>
             <p className="modal-subtitle">
-              Gestiona los perfiles del equipo, niveles de poder, redes sociales y Supabase.
+              {permissions.canManageSystem
+                ? 'Gestiona los perfiles del equipo, niveles de poder, redes sociales y Supabase.'
+                : 'Gestiona los perfiles del equipo, niveles de acceso y redes sociales activas.'}
             </p>
           </div>
           <button
@@ -198,6 +209,7 @@ export function AdminPanelModal({
 
         <div className="admin-tabs" role="tablist">
           <button
+            id="admin-tab-users"
             type="button"
             role="tab"
             aria-selected={tab === 'users'}
@@ -208,6 +220,7 @@ export function AdminPanelModal({
             <span>Equipo ({users.length})</span>
           </button>
           <button
+            id="admin-tab-platforms"
             type="button"
             role="tab"
             aria-selected={tab === 'platforms'}
@@ -217,16 +230,19 @@ export function AdminPanelModal({
             <Share2 size={15} />
             <span>Redes sociales</span>
           </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === 'supabase'}
-            className={`admin-tab-btn ${tab === 'supabase' ? 'active' : ''}`}
-            onClick={() => setTab('supabase')}
-          >
-            <Database size={15} />
-            <span>Supabase & SQL</span>
-          </button>
+          {permissions.canManageSystem && (
+            <button
+              id="admin-tab-supabase"
+              type="button"
+              role="tab"
+              aria-selected={tab === 'supabase'}
+              className={`admin-tab-btn ${tab === 'supabase' ? 'active' : ''}`}
+              onClick={() => setTab('supabase')}
+            >
+              <Database size={15} />
+              <span>Supabase & SQL</span>
+            </button>
+          )}
         </div>
 
         <div className="modal-body">
@@ -300,12 +316,13 @@ export function AdminPanelModal({
                     <select
                       aria-label="Nivel de poder"
                       className="field-select"
-                      style={{ width: '170px', padding: '8px 12px' }}
+                      style={{ width: '176px', padding: '8px 12px' }}
                       value={role}
-                      onChange={(e) => setRole(e.target.value as 'admin' | 'editor')}
+                      onChange={(e) => setRole(e.target.value as TeamRole)}
                     >
                       <option value="editor">Nivel: Editor</option>
-                      <option value="admin">Nivel: Administrador</option>
+                      <option value="producer">Nivel: Productor</option>
+                      {permissions.canManageSystem && <option value="admin">Nivel: Admin</option>}
                     </select>
 
                     <div className="color-swatches" role="group" aria-label="Color de avatar">
@@ -343,6 +360,8 @@ export function AdminPanelModal({
               <div className="team-list">
                 {users.map((u) => {
                   const isSelf = u.id === currentProfile.id;
+                  const isProtectedAdmin = u.role === 'admin' && !permissions.canManageSystem;
+                  const isLastAdmin = u.role === 'admin' && adminCount <= 1;
                   const createdCount = cards.filter(
                     (c) => c.created_by_username.toLowerCase() === u.username.toLowerCase()
                   ).length;
@@ -384,26 +403,34 @@ export function AdminPanelModal({
                       </div>
 
                       <div className="team-row-actions">
-                        <select
-                          aria-label={`Cambiar nivel de ${u.username}`}
-                          className="field-select"
-                          style={{ width: '152px', padding: '6px 10px', fontSize: '12.5px' }}
-                          value={u.role}
-                          disabled={isSelf || (u.role === 'admin' && adminCount <= 1) || busy}
-                          onChange={async (e) => {
-                            setBusy(true);
-                            try {
-                              await onUpdateUserRole(u.id, e.target.value as 'admin' | 'editor');
-                            } finally {
-                              setBusy(false);
-                            }
-                          }}
-                        >
-                          <option value="admin">Administrador</option>
-                          <option value="editor">Editor</option>
-                        </select>
+                        {isProtectedAdmin ? (
+                          <span className="role-chip admin" style={{ padding: '6px 10px' }}>
+                            <Crown size={11} />
+                            Admin
+                          </span>
+                        ) : (
+                          <select
+                            aria-label={`Cambiar nivel de ${u.username}`}
+                            className="field-select"
+                            style={{ width: '148px', padding: '6px 10px', fontSize: '12.5px' }}
+                            value={u.role}
+                            disabled={isSelf || isLastAdmin || busy}
+                            onChange={async (e) => {
+                              setBusy(true);
+                              try {
+                                await onUpdateUserRole(u.id, e.target.value as TeamRole);
+                              } finally {
+                                setBusy(false);
+                              }
+                            }}
+                          >
+                            {permissions.canManageSystem && <option value="admin">Admin</option>}
+                            <option value="producer">Productor</option>
+                            <option value="editor">Editor</option>
+                          </select>
+                        )}
 
-                        {!isSelf && !(u.role === 'admin' && adminCount <= 1) && (
+                        {!isSelf && !isProtectedAdmin && !isLastAdmin && (
                           <button
                             type="button"
                             className="btn btn-sm btn-danger btn-icon"
@@ -553,7 +580,7 @@ export function AdminPanelModal({
             </>
           )}
 
-          {tab === 'supabase' && (
+          {tab === 'supabase' && permissions.canManageSystem && (
             <>
               <div className="creator-banner">
                 <div>
@@ -587,7 +614,7 @@ export function AdminPanelModal({
               </div>
 
               <div style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-                <strong>Pasos para activar la sincronización en equipo (solo se hace una vez):</strong>
+                <strong>Pasos para inicializar o actualizar tablas en Supabase (solo Admin):</strong>
                 <ol style={{ margin: '8px 0 0', paddingLeft: '20px' }}>
                   <li>Haz clic en <strong>Copiar SQL</strong> abajo.</li>
                   <li>
@@ -602,7 +629,7 @@ export function AdminPanelModal({
                     </a>
                     .
                   </li>
-                  <li>Pega todo el script y presiona <strong>Run</strong>.</li>
+                  <li>Pega el script y presiona <strong>Run</strong>.</li>
                   <li>Regresa aquí y presiona <strong>Probar conexión</strong>.</li>
                 </ol>
               </div>

@@ -357,7 +357,9 @@ export function CardModal({
                 <label htmlFor="card-format-select" className="field-label">
                   <span>Formato</span>
                   {!permissions.canEditPlatformAndFormat && !isCreate && (
-                    <span style={{ color: 'var(--text-muted)', fontSize: '11px' }}>Solo Admin</span>
+                    <span style={{ color: 'var(--text-muted)', fontSize: '11px' }}>
+                      Solo Admin / Productor
+                    </span>
                   )}
                 </label>
                 <select

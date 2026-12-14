@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import gsap from 'gsap';
 import {
   getPermissions,
+  ROLE_LABELS,
   STATUS_CONFIG,
   VISITOR_PROFILE,
   type ActiveProfile,
@@ -9,6 +11,7 @@ import {
   type ContentCard,
   type SocialPlatform,
   type StorageMode,
+  type TeamRole,
   type TeamUser,
 } from './types';
 import {
@@ -25,7 +28,9 @@ import {
 } from './lib/repository';
 import { supabase } from './lib/supabase';
 import { formatDateISO, formatShortDateES } from './lib/dateUtils';
+import { prefersReducedMotion } from './lib/animations';
 import { LoginGate } from './components/LoginGate';
+import { WelcomeSequence } from './components/WelcomeSequence';
 import { RoleNoticeBanner, TopBar, type ViewMode } from './components/TopBar';
 import { StatsStrip } from './components/StatsStrip';
 import { CalendarBoard } from './components/CalendarBoard';
@@ -50,7 +55,10 @@ export default function App() {
   const [activities, setActivities] = useState<CardActivity[]>([]);
 
   const [profile, setProfile] = useState<ActiveProfile | null>(null);
+  const [welcomeProfile, setWelcomeProfile] = useState<ActiveProfile | null>(null);
+  const [playAppEntrance, setPlayAppEntrance] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>('calendar');
+  const appShellRef = useRef<HTMLDivElement>(null);
 
   // Mes visible
   const [currentYear, setCurrentYear] = useState(() => new Date().getFullYear());
@@ -135,6 +143,126 @@ export default function App() {
     };
   }, [applyBootstrapPayload]);
 
+  // Coreografía de entrada de toda la app (solo una vez justo después de la tarjeta de bienvenida)
+  useEffect(() => {
+    if (!playAppEntrance || !profile) return;
+    const shell = appShellRef.current;
+    if (!shell || prefersReducedMotion()) {
+      const id = window.setTimeout(() => setPlayAppEntrance(false), 0);
+      return () => window.clearTimeout(id);
+    }
+
+    const ctx = gsap.context(() => {
+      const tl = gsap.timeline({
+        onComplete: () => setPlayAppEntrance(false),
+      });
+
+      tl.fromTo(
+        '.topbar',
+        { opacity: 0, y: -30, scale: 0.97, filter: 'blur(14px)' },
+        {
+          opacity: 1,
+          y: 0,
+          scale: 1,
+          filter: 'blur(0px)',
+          duration: 0.56,
+          ease: 'power4.out',
+          clearProps: 'filter,transform',
+        },
+        0
+      );
+
+      if (shell.querySelector('.role-notice-bar')) {
+        tl.fromTo(
+          '.role-notice-bar',
+          { opacity: 0, y: -14, filter: 'blur(8px)' },
+          {
+            opacity: 1,
+            y: 0,
+            filter: 'blur(0px)',
+            duration: 0.44,
+            ease: 'power3.out',
+            clearProps: 'filter,transform',
+          },
+          0.1
+        );
+      }
+
+      tl.fromTo(
+        '.controls-strip .stat-pill',
+        { opacity: 0, y: 20, scale: 0.84, filter: 'blur(8px)' },
+        {
+          opacity: 1,
+          y: 0,
+          scale: 1,
+          filter: 'blur(0px)',
+          duration: 0.5,
+          stagger: 0.06,
+          ease: 'back.out(1.9)',
+          clearProps: 'filter,transform',
+        },
+        0.14
+      )
+        .fromTo(
+          '.controls-strip .filters-right',
+          { opacity: 0, x: 20, filter: 'blur(6px)' },
+          {
+            opacity: 1,
+            x: 0,
+            filter: 'blur(0px)',
+            duration: 0.48,
+            ease: 'power3.out',
+            clearProps: 'filter,transform',
+          },
+          0.22
+        )
+        .fromTo(
+          '.calendar-panel, .kanban-grid',
+          { opacity: 0, y: 38, scale: 0.965, filter: 'blur(14px)' },
+          {
+            opacity: 1,
+            y: 0,
+            scale: 1,
+            filter: 'blur(0px)',
+            duration: 0.66,
+            ease: 'power3.out',
+            clearProps: 'filter,transform',
+          },
+          0.24
+        )
+        .fromTo(
+          '.calendar-cell',
+          { opacity: 0, y: 12 },
+          {
+            opacity: 1,
+            y: 0,
+            duration: 0.38,
+            stagger: { amount: 0.34, from: 'start' },
+            ease: 'power2.out',
+            clearProps: 'transform',
+          },
+          0.34
+        )
+        .fromTo(
+          '.editorial-card',
+          { opacity: 0, scale: 0.82, y: 16, filter: 'blur(6px)' },
+          {
+            opacity: 1,
+            scale: 1,
+            y: 0,
+            filter: 'blur(0px)',
+            duration: 0.48,
+            stagger: 0.05,
+            ease: 'back.out(1.85)',
+            clearProps: 'filter,transform',
+          },
+          0.46
+        );
+    }, shell);
+
+    return () => ctx.revert();
+  }, [playAppEntrance, profile]);
+
   // Suscripción en tiempo real cuando Supabase está activo
   useEffect(() => {
     if (storageMode !== 'supabase') return;
@@ -202,19 +330,25 @@ export default function App() {
   }, [cards, statusFilter, platformFilter, searchQuery]);
 
   const handleLogin = (nextProfile: ActiveProfile) => {
-    setProfile(nextProfile);
     localStorage.setItem(SESSION_STORAGE_KEY, nextProfile.username);
-    showSuccess(
-      `¡Bienvenido, ${nextProfile.username}!`,
-      nextProfile.role === 'visitor'
-        ? 'Modo visitante · solo lectura'
-        : `Sesión iniciada como ${nextProfile.role === 'admin' ? 'Administrador' : 'Editor'}`
-    );
+    setWelcomeProfile(nextProfile);
   };
+
+  const handleWelcomeComplete = useCallback(() => {
+    setWelcomeProfile((pending) => {
+      if (pending) {
+        setProfile(pending);
+        setPlayAppEntrance(true);
+      }
+      return null;
+    });
+  }, []);
 
   const handleLogout = () => {
     localStorage.removeItem(SESSION_STORAGE_KEY);
     setProfile(null);
+    setWelcomeProfile(null);
+    setPlayAppEntrance(false);
     setModalState({ open: false });
     setAdminPanel({ open: false, tab: 'users' });
   };
@@ -257,7 +391,10 @@ export default function App() {
   };
 
   const handleUpdateCard = async (card: ContentCard, patch: Partial<CreateCardInput>) => {
-    if (!profile || (!permissions.canEditContent && !permissions.canChangeStatus && !permissions.canMoveDate)) {
+    if (
+      !profile ||
+      (!permissions.canEditContent && !permissions.canChangeStatus && !permissions.canMoveDate)
+    ) {
       return;
     }
     const { card: updated, activities: newActs } = await updateCardRecord(
@@ -272,7 +409,10 @@ export default function App() {
     }
 
     if (patch.status && patch.status === 'publicado' && card.status !== 'publicado') {
-      showSuccess('¡Publicado en redes!', `${profile.username} marcó "${updated.title}" como Publicado`);
+      showSuccess(
+        '¡Publicado en redes!',
+        `${profile.username} marcó "${updated.title}" como Publicado`
+      );
     } else if (patch.scheduled_date && patch.scheduled_date !== card.scheduled_date) {
       setLastMovedCardId(updated.id);
       window.setTimeout(() => setLastMovedCardId(null), 700);
@@ -320,7 +460,7 @@ export default function App() {
   const handleCreateUser = async (input: {
     real_name: string;
     username: string;
-    role: 'admin' | 'editor';
+    role: TeamRole;
     avatar_color: string;
   }) => {
     if (!permissions.canManageUsers) return;
@@ -329,14 +469,11 @@ export default function App() {
     showSuccess('Usuario añadido', `${created.real_name} (@${created.username})`);
   };
 
-  const handleUpdateUserRole = async (userId: string, role: 'admin' | 'editor') => {
+  const handleUpdateUserRole = async (userId: string, role: TeamRole) => {
     if (!permissions.canManageUsers) return;
     const updated = await updateUserRoleRecord(storageMode, userId, role);
     setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
-    showSuccess(
-      'Nivel actualizado',
-      `${updated.username} ahora es ${role === 'admin' ? 'Administrador' : 'Editor'}`
-    );
+    showSuccess('Nivel actualizado', `${updated.username} ahora es ${ROLE_LABELS[role]}`);
   };
 
   const handleDeleteUser = async (userId: string) => {
@@ -350,9 +487,7 @@ export default function App() {
     if (!permissions.canManagePlatforms) return;
     const updated = await togglePlatformRecord(storageMode, platformId, isActive);
     setPlatforms((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-    showSuccess(
-      updated.is_active ? `${updated.name} activada` : `${updated.name} pausada`
-    );
+    showSuccess(updated.is_active ? `${updated.name} activada` : `${updated.name} pausada`);
   };
 
   const handleCreatePlatform = async (input: { name: string; accent_color: string }) => {
@@ -387,6 +522,11 @@ export default function App() {
     );
   }
 
+  // Pantalla de bienvenida con confetti y tarjeta del usuario (solo al iniciar sesión)
+  if (welcomeProfile) {
+    return <WelcomeSequence profile={welcomeProfile} onComplete={handleWelcomeComplete} />;
+  }
+
   if (!profile) {
     return (
       <>
@@ -402,7 +542,7 @@ export default function App() {
       : null;
 
   return (
-    <div className="app-shell">
+    <div ref={appShellRef} className="app-shell">
       <TopBar
         profile={profile}
         permissions={permissions}
@@ -421,12 +561,18 @@ export default function App() {
             initialDateIso: formatDateISO(new Date(currentYear, currentMonth, day)),
           });
         }}
-        onOpenAdmin={(tab = 'users') => setAdminPanel({ open: true, tab })}
+        onOpenAdmin={(tab = 'users') =>
+          setAdminPanel({
+            open: true,
+            tab: tab === 'supabase' && !permissions.canManageSystem ? 'users' : tab,
+          })
+        }
         onLogout={handleLogout}
       />
 
       <RoleNoticeBanner
         profile={profile}
+        permissions={permissions}
         storageMode={storageMode}
         onOpenSql={() => setAdminPanel({ open: true, tab: 'supabase' })}
       />
@@ -501,6 +647,7 @@ export default function App() {
         <AdminPanelModal
           initialTab={adminPanel.tab}
           currentProfile={profile}
+          permissions={permissions}
           users={users}
           platforms={platforms}
           cards={cards}

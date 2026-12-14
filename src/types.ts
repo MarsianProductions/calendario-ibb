@@ -1,4 +1,6 @@
-export type UserRole = 'admin' | 'editor' | 'visitor';
+export type UserRole = 'admin' | 'producer' | 'editor' | 'visitor';
+
+export type TeamRole = 'admin' | 'producer' | 'editor';
 
 export type CardStatus = 'grabando' | 'editando' | 'publicado' | 'cancelado';
 
@@ -8,7 +10,7 @@ export interface TeamUser {
   id: string;
   real_name: string;
   username: string;
-  role: 'admin' | 'editor';
+  role: TeamRole;
   avatar_color: string;
   created_at: string;
 }
@@ -67,6 +69,7 @@ export interface PermissionSet {
   canEditPlatformAndFormat: boolean;
   canManageUsers: boolean;
   canManagePlatforms: boolean;
+  canManageSystem: boolean; // Solo Admin (SQL, Supabase y asignación de rol Admin)
 }
 
 export const PALETTE_COLORS = [
@@ -137,7 +140,8 @@ export const CONTENT_FORMATS: ContentFormat[] = [
 ];
 
 export const ROLE_LABELS: Record<UserRole, string> = {
-  admin: 'Administrador',
+  admin: 'Admin',
+  producer: 'Productor',
   editor: 'Editor',
   visitor: 'Visitante',
 };
@@ -153,6 +157,20 @@ export function getPermissions(role: UserRole): PermissionSet {
       canEditPlatformAndFormat: true,
       canManageUsers: true,
       canManagePlatforms: true,
+      canManageSystem: true,
+    };
+  }
+  if (role === 'producer') {
+    return {
+      canCreateCard: true,
+      canDeleteCard: true,
+      canEditContent: true,
+      canChangeStatus: true,
+      canMoveDate: true,
+      canEditPlatformAndFormat: true,
+      canManageUsers: true,
+      canManagePlatforms: true,
+      canManageSystem: false,
     };
   }
   if (role === 'editor') {
@@ -165,6 +183,7 @@ export function getPermissions(role: UserRole): PermissionSet {
       canEditPlatformAndFormat: false,
       canManageUsers: false,
       canManagePlatforms: false,
+      canManageSystem: false,
     };
   }
   return {
@@ -176,6 +195,7 @@ export function getPermissions(role: UserRole): PermissionSet {
     canEditPlatformAndFormat: false,
     canManageUsers: false,
     canManagePlatforms: false,
+    canManageSystem: false,
   };
 }
 

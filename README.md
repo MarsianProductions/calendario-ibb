@@ -13,9 +13,11 @@ Aplicación web oscura e interactiva para planificar, grabar, editar y publicar 
   - *Icon swap* con `scale` y `blur` al alternar estados (`AnimatedIconSwap`).
   - *Success check* con `heavy blur` y `ease appear` + trazado de checkmark al guardar o mover tarjetas (`SuccessCheckOverlay`).
 - **Perfiles por usuario único (sin contraseñas) + Visitante automático:**
-  - **Administradores:** `Marsian Productions` (Mateo), `Jefesito` (David) — control total (crear/editar/eliminar tarjetas, mover fechas, añadir usuarios y activar nuevas redes sociales).
+  - **Admin:** `Marsian Productions` (Mateo) — control total del sistema, usuarios, redes, tarjetas y configuración técnica de Supabase/SQL.
+  - **Productor:** `Jefesito` (David) — todos los permisos editoriales y de equipo (crear/editar/eliminar tarjetas, mover fechas, añadir usuarios y activar redes sociales) sin acceso a la sección técnica de SQL/Supabase.
   - **Editores:** `Mishh` (Michelle), `Alexa` (Alexandra), `Solecito` (Sol) — revisar tarjetas, editar título, texto/guion, link a carpeta de Drive, cambiar estados (*Grabando, Editando, Publicado, Cancelado*) y mover tarjetas de fecha.
   - **Visitante:** botón directo *"¿No tienes perfil? entra como visitante"* → acceso en solo lectura como **`Bichito Invasor`**.
+- **Bienvenida animada al iniciar sesión:** al ingresar, la pantalla de login desaparece con GSAP, se dispara confetti con la paleta oficial junto a una tarjeta de bienvenida con el nombre del usuario y luego toda la aplicación entra con animación coreografiada.
 - **Trazabilidad completa:** cada tarjeta muestra quién la creó y conserva un historial cronológico de quién realizó cada edición, cambio de estado o cambio de fecha.
 
 ## Activar la sincronización en vivo con Supabase (1 solo paso)
