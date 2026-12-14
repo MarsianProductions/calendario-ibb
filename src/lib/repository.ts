@@ -119,6 +119,7 @@ function getDemoCards(): { cards: ContentCard[]; activities: CardActivity[] } {
       platform: 'instagram',
       format: 'Reel',
       drive_url: 'https://drive.google.com/drive/folders/15J6tBIC0wjgxdU05kFOQWDVY9K7BgAtQ',
+      reference_url: '',
       created_by_id: '00000000-0000-4000-8000-000000000001',
       created_by_username: 'Marsian Productions',
       updated_by_username: 'Mishh',
@@ -135,6 +136,7 @@ function getDemoCards(): { cards: ContentCard[]; activities: CardActivity[] } {
       platform: 'instagram',
       format: 'Carrusel',
       drive_url: 'https://drive.google.com/drive/folders/15J6tBIC0wjgxdU05kFOQWDVY9K7BgAtQ',
+      reference_url: '',
       created_by_id: '00000000-0000-4000-8000-000000000002',
       created_by_username: 'Jefesito',
       updated_by_username: 'Alexa',
@@ -151,6 +153,7 @@ function getDemoCards(): { cards: ContentCard[]; activities: CardActivity[] } {
       platform: 'instagram',
       format: 'Video',
       drive_url: 'https://drive.google.com/drive/folders/15J6tBIC0wjgxdU05kFOQWDVY9K7BgAtQ',
+      reference_url: '',
       created_by_id: '00000000-0000-4000-8000-000000000001',
       created_by_username: 'Marsian Productions',
       updated_by_username: 'Solecito',
@@ -167,6 +170,7 @@ function getDemoCards(): { cards: ContentCard[]; activities: CardActivity[] } {
       platform: 'instagram',
       format: 'Reel',
       drive_url: '',
+      reference_url: '',
       created_by_id: '00000000-0000-4000-8000-000000000002',
       created_by_username: 'Jefesito',
       updated_by_username: 'Jefesito',
@@ -282,18 +286,28 @@ export async function bootstrapData(): Promise<BootstrapPayload> {
       throw new Error(errMsg);
     }
 
+    const normalizedCards = ((cardsRes.data || []) as Partial<ContentCard>[]).map((c) => ({
+      ...(c as ContentCard),
+      drive_url: c.drive_url || '',
+      reference_url: c.reference_url || '',
+    }));
+
     return {
       mode: 'supabase',
       users: (usersRes.data || []) as TeamUser[],
       platforms: (platformsRes.data || []) as SocialPlatform[],
-      cards: (cardsRes.data || []) as ContentCard[],
+      cards: normalizedCards,
       activities: (activityRes.data || []) as CardActivity[],
     };
   } catch (err) {
     const demo = getDemoCards();
     const users = readLS<TeamUser[]>(LS_KEY_USERS, getDefaultUsers);
     const platforms = readLS<SocialPlatform[]>(LS_KEY_PLATFORMS, getDefaultPlatforms);
-    const cards = readLS<ContentCard[]>(LS_KEY_CARDS, () => demo.cards);
+    const cards = readLS<ContentCard[]>(LS_KEY_CARDS, () => demo.cards).map((c) => ({
+      ...c,
+      drive_url: c.drive_url || '',
+      reference_url: c.reference_url || '',
+    }));
     const activities = readLS<CardActivity[]>(LS_KEY_ACTIVITY, () => demo.activities);
 
     return {
@@ -315,6 +329,11 @@ export interface CreateCardInput {
   platform: string;
   format: ContentFormat;
   drive_url: string;
+  reference_url: string;
+}
+
+function isMissingReferenceColumnError(message?: string): boolean {
+  return Boolean(message && message.toLowerCase().includes('reference_url'));
 }
 
 export async function createCardRecord(
@@ -324,24 +343,43 @@ export async function createCardRecord(
 ): Promise<{ card: ContentCard; activity: CardActivity }> {
   const now = new Date().toISOString();
   const activitySummary = `creó la tarjeta (${input.format} · ${STATUS_CONFIG[input.status].label})`;
+  const cleanDrive = input.drive_url.trim();
+  const cleanRef = (input.reference_url || '').trim();
 
   if (mode === 'supabase') {
-    const { data: cardData, error: cardErr } = await supabase
+    const baseRow = {
+      title: input.title.trim(),
+      description: input.description.trim(),
+      scheduled_date: input.scheduled_date,
+      status: input.status,
+      platform: input.platform,
+      format: input.format,
+      drive_url: cleanDrive,
+      created_by_id: actor.role === 'visitor' ? null : actor.id,
+      created_by_username: actor.username,
+      updated_by_username: actor.username,
+    };
+
+    let { data: cardData, error: cardErr } = await supabase
       .from('content_cards')
-      .insert({
-        title: input.title.trim(),
-        description: input.description.trim(),
-        scheduled_date: input.scheduled_date,
-        status: input.status,
-        platform: input.platform,
-        format: input.format,
-        drive_url: input.drive_url.trim(),
-        created_by_id: actor.role === 'visitor' ? null : actor.id,
-        created_by_username: actor.username,
-        updated_by_username: actor.username,
-      })
+      .insert({ ...baseRow, reference_url: cleanRef })
       .select()
       .single();
+
+    if (cardErr && isMissingReferenceColumnError(cardErr.message)) {
+      if (cleanRef) {
+        throw new Error(
+          'Falta agregar la columna reference_url en Supabase. Ejecuta el SQL de actualización en Panel de Admin → Supabase & SQL.'
+        );
+      }
+      const retry = await supabase
+        .from('content_cards')
+        .insert(baseRow)
+        .select()
+        .single();
+      cardData = retry.data;
+      cardErr = retry.error;
+    }
 
     if (cardErr || !cardData) {
       throw new Error(cardErr?.message || 'Error al crear la tarjeta en Supabase');
@@ -360,7 +398,11 @@ export async function createCardRecord(
       .single();
 
     return {
-      card: cardData as ContentCard,
+      card: {
+        ...(cardData as ContentCard),
+        drive_url: (cardData as ContentCard).drive_url || '',
+        reference_url: (cardData as ContentCard).reference_url || '',
+      },
       activity: (actData as CardActivity) || {
         id: makeUuid(),
         card_id: cardData.id,
@@ -381,7 +423,8 @@ export async function createCardRecord(
     status: input.status,
     platform: input.platform,
     format: input.format,
-    drive_url: input.drive_url.trim(),
+    drive_url: cleanDrive,
+    reference_url: cleanRef,
     created_by_id: actor.id,
     created_by_username: actor.username,
     updated_by_username: actor.username,
@@ -414,12 +457,14 @@ export async function updateCardRecord(
   actor: ActiveProfile
 ): Promise<{ card: ContentCard; activities: CardActivity[] }> {
   const now = new Date().toISOString();
+  const prevRef = previous.reference_url || '';
   const next: ContentCard = {
     ...previous,
     ...patch,
     title: (patch.title ?? previous.title).trim(),
     description: (patch.description ?? previous.description).trim(),
     drive_url: (patch.drive_url ?? previous.drive_url).trim(),
+    reference_url: (patch.reference_url ?? prevRef).trim(),
     updated_by_username: actor.username,
     updated_at: now,
   };
@@ -453,6 +498,9 @@ export async function updateCardRecord(
   if (patch.drive_url !== undefined && patch.drive_url.trim() !== previous.drive_url) {
     contentEdits.push('link de Drive');
   }
+  if (patch.reference_url !== undefined && patch.reference_url.trim() !== prevRef) {
+    contentEdits.push('link de referencia');
+  }
   if (patch.platform !== undefined && patch.platform !== previous.platform) {
     contentEdits.push('red social');
   }
@@ -468,21 +516,39 @@ export async function updateCardRecord(
   }
 
   if (mode === 'supabase') {
-    const { data: updatedData, error: updErr } = await supabase
+    const baseUpdate = {
+      title: next.title,
+      description: next.description,
+      scheduled_date: next.scheduled_date,
+      status: next.status,
+      platform: next.platform,
+      format: next.format,
+      drive_url: next.drive_url,
+      updated_by_username: actor.username,
+    };
+
+    let { data: updatedData, error: updErr } = await supabase
       .from('content_cards')
-      .update({
-        title: next.title,
-        description: next.description,
-        scheduled_date: next.scheduled_date,
-        status: next.status,
-        platform: next.platform,
-        format: next.format,
-        drive_url: next.drive_url,
-        updated_by_username: actor.username,
-      })
+      .update({ ...baseUpdate, reference_url: next.reference_url })
       .eq('id', previous.id)
       .select()
       .single();
+
+    if (updErr && isMissingReferenceColumnError(updErr.message)) {
+      if (next.reference_url) {
+        throw new Error(
+          'Falta agregar la columna reference_url en Supabase. Ejecuta el SQL de actualización en Panel de Admin → Supabase & SQL.'
+        );
+      }
+      const retry = await supabase
+        .from('content_cards')
+        .update(baseUpdate)
+        .eq('id', previous.id)
+        .select()
+        .single();
+      updatedData = retry.data;
+      updErr = retry.error;
+    }
 
     if (updErr || !updatedData) {
       throw new Error(updErr?.message || 'Error al actualizar la tarjeta');
@@ -506,7 +572,11 @@ export async function updateCardRecord(
     }
 
     return {
-      card: updatedData as ContentCard,
+      card: {
+        ...(updatedData as ContentCard),
+        drive_url: (updatedData as ContentCard).drive_url || '',
+        reference_url: (updatedData as ContentCard).reference_url || '',
+      },
       activities: insertedActivities,
     };
   }

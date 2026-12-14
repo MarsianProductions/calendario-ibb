@@ -42,12 +42,16 @@ create table if not exists public.content_cards (
   platform text not null default 'instagram',
   format text not null default 'Reel',
   drive_url text not null default '',
+  reference_url text not null default '',
   created_by_id uuid references public.team_users(id) on delete set null,
   created_by_username text not null,
   updated_by_username text not null,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public.content_cards
+  add column if not exists reference_url text not null default '';
 
 -- 5. Historial de cambios por tarjeta (quién hizo qué y cuándo)
 create table if not exists public.card_activity (

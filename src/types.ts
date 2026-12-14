@@ -41,6 +41,7 @@ export interface ContentCard {
   platform: string; // slug e.g. 'instagram'
   format: ContentFormat;
   drive_url: string;
+  reference_url: string;
   created_by_id: string | null;
   created_by_username: string;
   updated_by_username: string;

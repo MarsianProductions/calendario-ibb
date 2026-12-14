@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Calendar, FolderOpen, GripVertical } from 'lucide-react';
+import { Calendar, FolderOpen, GripVertical, PlayCircle } from 'lucide-react';
 import {
   getInitials,
   STATUS_CONFIG,
@@ -166,6 +166,12 @@ export function ContentCardTile({
             <span className="kanban-card-date">
               <Calendar size={10} />
               {formatShortDateES(card.scheduled_date)}
+            </span>
+          )}
+          {card.reference_url && (
+            <span className="card-ref-dot" title="Tiene video de referencia enlazado">
+              <PlayCircle size={10} />
+              Ref
             </span>
           )}
           {card.drive_url && (

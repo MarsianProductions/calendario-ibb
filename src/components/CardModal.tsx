@@ -5,6 +5,7 @@ import {
   ExternalLink,
   FolderOpen,
   History,
+  PlayCircle,
   Save,
   Shield,
   Trash2,
@@ -32,6 +33,20 @@ import {
 } from '../lib/dateUtils';
 import { AnimatedIconSwap } from './AnimatedIconSwap';
 import { PlatformIcon, StatusIcon } from './Icons';
+
+function getReferenceLinkMeta(url: string): { label: string; platformSlug: string | null } {
+  const lower = url.toLowerCase();
+  if (lower.includes('tiktok.com')) {
+    return { label: 'Ver ref. TikTok', platformSlug: 'tiktok' };
+  }
+  if (lower.includes('instagram.com') || lower.includes('instagr.am')) {
+    return { label: 'Ver ref. Instagram', platformSlug: 'instagram' };
+  }
+  if (lower.includes('youtube.com') || lower.includes('youtu.be')) {
+    return { label: 'Ver ref. YouTube', platformSlug: 'youtube' };
+  }
+  return { label: 'Ver referencia', platformSlug: null };
+}
 
 interface CardModalProps {
   mode: 'create' | 'view';
@@ -73,6 +88,7 @@ export function CardModal({
   const [platform, setPlatform] = useState(card?.platform || defaultPlatform);
   const [format, setFormat] = useState<ContentFormat>(card?.format || 'Reel');
   const [driveUrl, setDriveUrl] = useState(card?.drive_url || '');
+  const [referenceUrl, setReferenceUrl] = useState(card?.reference_url || '');
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [formError, setFormError] = useState('');
@@ -133,6 +149,7 @@ export function CardModal({
           platform,
           format,
           drive_url: driveUrl,
+          reference_url: referenceUrl,
         });
       } else if (card) {
         const patch: Partial<CreateCardInput> = {
@@ -141,6 +158,7 @@ export function CardModal({
           scheduled_date: scheduledDate,
           status,
           drive_url: driveUrl,
+          reference_url: referenceUrl,
         };
         if (permissions.canEditPlatformAndFormat) {
           patch.platform = platform;
@@ -173,6 +191,8 @@ export function CardModal({
   };
 
   const safeDriveHref = normalizeUrl(driveUrl);
+  const safeReferenceHref = normalizeUrl(referenceUrl);
+  const referenceMeta = getReferenceLinkMeta(referenceUrl);
 
   return (
     <div
@@ -465,6 +485,53 @@ export function CardModal({
                   isReadOnly && (
                     <span style={{ color: 'var(--text-muted)', fontSize: '13px' }}>
                       Sin carpeta de Drive enlazada.
+                    </span>
+                  )
+                )}
+              </div>
+            </div>
+
+            {/* Link de video de referencia (Instagram / TikTok) */}
+            <div className="field-group" style={{ marginBottom: 0 }}>
+              <label htmlFor="card-reference-input" className="field-label">
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                  <PlayCircle size={13} color="#C069E6" />
+                  Link de referencia (Instagram / TikTok)
+                </span>
+                <span style={{ color: 'var(--text-muted)', fontSize: '11px', fontWeight: 500 }}>
+                  Opcional · video guía
+                </span>
+              </label>
+              <div className="drive-link-row">
+                {!isReadOnly && (
+                  <input
+                    id="card-reference-input"
+                    type="url"
+                    className="field-input"
+                    placeholder="https://www.instagram.com/reel/... o https://www.tiktok.com/@..."
+                    value={referenceUrl}
+                    onChange={(e) => setReferenceUrl(e.target.value)}
+                  />
+                )}
+                {safeReferenceHref ? (
+                  <a
+                    href={safeReferenceHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="ref-open-btn"
+                  >
+                    {referenceMeta.platformSlug ? (
+                      <PlatformIcon slug={referenceMeta.platformSlug} size={15} />
+                    ) : (
+                      <PlayCircle size={15} />
+                    )}
+                    <span>{referenceMeta.label}</span>
+                    <ExternalLink size={13} />
+                  </a>
+                ) : (
+                  isReadOnly && (
+                    <span style={{ color: 'var(--text-muted)', fontSize: '13px' }}>
+                      Sin video de referencia enlazado.
                     </span>
                   )
                 )}
