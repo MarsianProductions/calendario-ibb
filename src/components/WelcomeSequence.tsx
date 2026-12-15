@@ -7,7 +7,7 @@ import {
   ROLE_LABELS,
   type ActiveProfile,
 } from '../types';
-import { fireWelcomeConfetti, prefersReducedMotion } from '../lib/animations';
+import { fireWelcomeConfetti, prefersReducedMotion, resetConfetti } from '../lib/animations';
 
 interface WelcomeSequenceProps {
   profile: ActiveProfile;
@@ -16,13 +16,11 @@ interface WelcomeSequenceProps {
 
 /**
  * Pantalla de bienvenida exclusiva al iniciar sesión:
- * Confetti en la paleta oficial + tarjeta animada con el nombre del usuario,
- * pausa breve y salida suave con heavy blur para dar paso a la entrada de la app.
+ * Confetti en la paleta oficial + tarjeta animada 100% acelerada por GPU (transform + opacity).
  */
 export function WelcomeSequence({ profile, onComplete }: WelcomeSequenceProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
-  const progressRef = useRef<HTMLDivElement>(null);
   const doneRef = useRef(false);
   const onCompleteRef = useRef(onComplete);
   const tlRef = useRef<gsap.core.Timeline | null>(null);
@@ -34,6 +32,7 @@ export function WelcomeSequence({ profile, onComplete }: WelcomeSequenceProps) {
   const finishOnce = useCallback(() => {
     if (doneRef.current) return;
     doneRef.current = true;
+    resetConfetti();
     onCompleteRef.current();
   }, []);
 
@@ -42,122 +41,117 @@ export function WelcomeSequence({ profile, onComplete }: WelcomeSequenceProps) {
 
     const stage = stageRef.current;
     const card = cardRef.current;
-    const progress = progressRef.current;
 
     if (!stage || !card || prefersReducedMotion()) {
-      const timer = window.setTimeout(finishOnce, 950);
+      const timer = window.setTimeout(finishOnce, 900);
       return () => window.clearTimeout(timer);
     }
 
-    const ctx = gsap.context(() => {
-      const tl = gsap.timeline({
-        onComplete: finishOnce,
-      });
-      tlRef.current = tl;
+    const stripes = card.querySelectorAll('.welcome-palette-stripe span');
+    const avatar = card.querySelector('.welcome-avatar');
+    const staggerItems = card.querySelectorAll('.welcome-stagger');
 
-      tl.fromTo(
-        stage,
-        { opacity: 0 },
-        { opacity: 1, duration: 0.24, ease: 'power2.out' },
-        0
-      )
-        .fromTo(
-          card,
-          {
-            opacity: 0,
-            scale: 0.76,
-            y: 44,
-            filter: 'blur(22px)',
-          },
-          {
-            opacity: 1,
-            scale: 1,
-            y: 0,
-            filter: 'blur(0px)',
-            duration: 0.68,
-            ease: 'back.out(1.65)',
-          },
-          0.04
-        )
-        .fromTo(
-          '.welcome-palette-stripe span',
-          { scaleX: 0, transformOrigin: 'center center' },
-          {
-            scaleX: 1,
-            duration: 0.5,
-            stagger: 0.05,
-            ease: 'power3.out',
-          },
-          0.18
-        )
-        .fromTo(
-          '.welcome-avatar',
-          { scale: 0.35, rotate: -14, opacity: 0, filter: 'blur(10px)' },
-          {
-            scale: 1,
-            rotate: 0,
-            opacity: 1,
-            filter: 'blur(0px)',
-            duration: 0.55,
-            ease: 'back.out(2.2)',
-          },
-          0.22
-        )
-        .fromTo(
-          '.welcome-stagger',
-          { y: 18, opacity: 0, filter: 'blur(8px)' },
-          {
-            y: 0,
-            opacity: 1,
-            filter: 'blur(0px)',
-            duration: 0.46,
-            stagger: 0.08,
-            ease: 'power3.out',
-          },
-          0.32
-        );
+    const tl = gsap.timeline({
+      onComplete: finishOnce,
+    });
+    tlRef.current = tl;
 
-      if (progress) {
-        tl.fromTo(
-          progress,
-          { scaleX: 0, transformOrigin: 'left center' },
-          { scaleX: 1, duration: 1.85, ease: 'power1.inOut' },
-          0.42
-        );
-      }
-
-      // Salida elegante de la tarjeta para revelar la aplicación
-      tl.to(
+    tl.fromTo(
+      stage,
+      { opacity: 0 },
+      { opacity: 1, duration: 0.2, ease: 'power2.out' },
+      0
+    )
+      .fromTo(
         card,
         {
           opacity: 0,
-          scale: 1.07,
-          y: -30,
-          filter: 'blur(20px)',
-          duration: 0.44,
-          ease: 'power3.in',
+          scale: 0.84,
+          y: 30,
+          force3D: true,
         },
-        2.32
-      ).to(
-        stage,
         {
-          opacity: 0,
-          duration: 0.26,
-          ease: 'power2.in',
+          opacity: 1,
+          scale: 1,
+          y: 0,
+          duration: 0.52,
+          ease: 'back.out(1.55)',
         },
-        2.54
+        0.02
+      )
+      .fromTo(
+        stripes,
+        { scaleX: 0, transformOrigin: 'center center', force3D: true },
+        {
+          scaleX: 1,
+          duration: 0.4,
+          stagger: 0.04,
+          ease: 'power3.out',
+        },
+        0.12
       );
-    }, stage);
+
+    if (avatar) {
+      tl.fromTo(
+        avatar,
+        { scale: 0.45, rotate: -10, opacity: 0, force3D: true },
+        {
+          scale: 1,
+          rotate: 0,
+          opacity: 1,
+          duration: 0.44,
+          ease: 'back.out(2)',
+        },
+        0.16
+      );
+    }
+
+    if (staggerItems.length > 0) {
+      tl.fromTo(
+        staggerItems,
+        { y: 12, opacity: 0, force3D: true },
+        {
+          y: 0,
+          opacity: 1,
+          duration: 0.36,
+          stagger: 0.055,
+          ease: 'power3.out',
+        },
+        0.22
+      );
+    }
+
+    // Salida limpia 100% GPU para revelar la aplicación sin competir con el canvas de confetti
+    tl.to(
+      card,
+      {
+        opacity: 0,
+        scale: 1.04,
+        y: -24,
+        duration: 0.34,
+        ease: 'power3.in',
+        force3D: true,
+      },
+      1.95
+    ).to(
+      stage,
+      {
+        opacity: 0,
+        duration: 0.2,
+        ease: 'power2.in',
+      },
+      2.12
+    );
 
     return () => {
-      ctx.revert();
+      tl.kill();
     };
   }, [finishOnce]);
 
   const handleEarlySkip = () => {
     const tl = tlRef.current;
-    if (tl && tl.time() < 2.2) {
-      tl.seek(2.32);
+    if (tl && tl.time() < 1.85) {
+      tl.seek(1.95);
     } else {
       finishOnce();
     }
@@ -177,7 +171,9 @@ export function WelcomeSequence({ profile, onComplete }: WelcomeSequenceProps) {
     >
       <div
         className="welcome-glow-orb"
-        style={{ background: `radial-gradient(circle, ${profile.avatar_color}38 0%, transparent 68%)` }}
+        style={{
+          background: `radial-gradient(circle, ${profile.avatar_color}34 0%, ${profile.avatar_color}12 40%, transparent 72%)`,
+        }}
         aria-hidden="true"
       />
 
@@ -193,7 +189,7 @@ export function WelcomeSequence({ profile, onComplete }: WelcomeSequenceProps) {
           style={{
             background: profile.avatar_color,
             color: profile.avatar_color === '#751D49' ? '#FDF2F7' : '#100916',
-            boxShadow: `0 14px 36px ${profile.avatar_color}48`,
+            boxShadow: `0 12px 30px ${profile.avatar_color}40`,
           }}
         >
           {isVisitor ? <Bug size={32} strokeWidth={2.2} /> : getInitials(profile.username)}
@@ -227,7 +223,6 @@ export function WelcomeSequence({ profile, onComplete }: WelcomeSequenceProps) {
 
         <div className="welcome-progress-track" aria-hidden="true">
           <div
-            ref={progressRef}
             className="welcome-progress-fill"
             style={{ background: profile.avatar_color }}
           />

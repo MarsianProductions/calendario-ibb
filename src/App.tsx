@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import gsap from 'gsap';
 import {
   getPermissions,
@@ -30,17 +30,24 @@ import { supabase } from './lib/supabase';
 import { formatDateISO, formatShortDateES } from './lib/dateUtils';
 import { prefersReducedMotion } from './lib/animations';
 import { LoginGate } from './components/LoginGate';
-import { WelcomeSequence } from './components/WelcomeSequence';
 import { RoleNoticeBanner, TopBar, type ViewMode } from './components/TopBar';
 import { StatsStrip } from './components/StatsStrip';
 import { CalendarBoard } from './components/CalendarBoard';
-import { KanbanBoard } from './components/KanbanBoard';
 import { CardModal } from './components/CardModal';
-import { AdminPanelModal } from './components/AdminPanelModal';
 import {
   SuccessCheckOverlay,
   type SuccessToastPayload,
 } from './components/SuccessCheckOverlay';
+
+const WelcomeSequence = lazy(() =>
+  import('./components/WelcomeSequence').then((m) => ({ default: m.WelcomeSequence }))
+);
+const KanbanBoard = lazy(() =>
+  import('./components/KanbanBoard').then((m) => ({ default: m.KanbanBoard }))
+);
+const AdminPanelModal = lazy(() =>
+  import('./components/AdminPanelModal').then((m) => ({ default: m.AdminPanelModal }))
+);
 
 const SESSION_STORAGE_KEY = 'calendario_ibb_session_username_v1';
 
@@ -59,6 +66,7 @@ export default function App() {
   const [entranceRunId, setEntranceRunId] = useState(0);
   const [viewMode, setViewMode] = useState<ViewMode>('calendar');
   const appShellRef = useRef<HTMLDivElement>(null);
+  const lastLocalMutationRef = useRef(0);
 
   // Mes visible
   const [currentYear, setCurrentYear] = useState(() => new Date().getFullYear());
@@ -143,7 +151,25 @@ export default function App() {
     };
   }, [applyBootstrapPayload]);
 
-  // Coreografía de entrada de toda la app (solo una vez tras la tarjeta de bienvenida; sin revert al finalizar)
+  // Precargar WelcomeSequence en idle mientras el usuario está en login
+  useEffect(() => {
+    if (loading || profile || welcomeProfile) return;
+    const ric = (window as Window & { requestIdleCallback?: (cb: () => void) => number })
+      .requestIdleCallback;
+    if (ric) {
+      const id = ric(() => {
+        void import('./components/WelcomeSequence');
+      });
+      return () =>
+        (window as Window & { cancelIdleCallback?: (h: number) => void }).cancelIdleCallback?.(id);
+    }
+    const id = window.setTimeout(() => {
+      void import('./components/WelcomeSequence');
+    }, 500);
+    return () => window.clearTimeout(id);
+  }, [loading, profile, welcomeProfile]);
+
+  // Coreografía de entrada 100% GPU (transform + opacity, cero filter:blur masivo y cero stagger de 35 celdas)
   useEffect(() => {
     if (entranceRunId === 0) return;
     const shell = appShellRef.current;
@@ -154,7 +180,6 @@ export default function App() {
     const statPills = shell.querySelectorAll('.controls-strip .stat-pill');
     const filtersRight = shell.querySelector('.controls-strip .filters-right');
     const mainPanels = shell.querySelectorAll('.calendar-panel, .kanban-grid');
-    const cells = shell.querySelectorAll('.calendar-cell');
     const cardEls = shell.querySelectorAll('.editorial-card');
 
     const tl = gsap.timeline();
@@ -162,15 +187,14 @@ export default function App() {
     if (topbar) {
       tl.fromTo(
         topbar,
-        { opacity: 0, y: -26, scale: 0.98, filter: 'blur(12px)' },
+        { opacity: 0, y: -22, scale: 0.985, force3D: true },
         {
           opacity: 1,
           y: 0,
           scale: 1,
-          filter: 'blur(0px)',
-          duration: 0.52,
-          ease: 'power4.out',
-          clearProps: 'opacity,filter,transform',
+          duration: 0.44,
+          ease: 'power3.out',
+          clearProps: 'opacity,transform',
         },
         0
       );
@@ -179,101 +203,80 @@ export default function App() {
     if (notice) {
       tl.fromTo(
         notice,
-        { opacity: 0, y: -12, filter: 'blur(6px)' },
+        { opacity: 0, y: -10, force3D: true },
         {
           opacity: 1,
           y: 0,
-          filter: 'blur(0px)',
-          duration: 0.42,
-          ease: 'power3.out',
-          clearProps: 'opacity,filter,transform',
+          duration: 0.34,
+          ease: 'power2.out',
+          clearProps: 'opacity,transform',
         },
-        0.08
+        0.07
       );
     }
 
     if (statPills.length > 0) {
       tl.fromTo(
         statPills,
-        { opacity: 0, y: 18, scale: 0.86, filter: 'blur(6px)' },
+        { opacity: 0, y: 14, scale: 0.9, force3D: true },
         {
           opacity: 1,
           y: 0,
           scale: 1,
-          filter: 'blur(0px)',
-          duration: 0.48,
-          stagger: 0.055,
-          ease: 'back.out(1.8)',
-          clearProps: 'opacity,filter,transform',
+          duration: 0.4,
+          stagger: 0.045,
+          ease: 'back.out(1.65)',
+          clearProps: 'opacity,transform',
         },
-        0.12
+        0.1
       );
     }
 
     if (filtersRight) {
       tl.fromTo(
         filtersRight,
-        { opacity: 0, x: 16, filter: 'blur(6px)' },
+        { opacity: 0, x: 14, force3D: true },
         {
           opacity: 1,
           x: 0,
-          filter: 'blur(0px)',
-          duration: 0.44,
-          ease: 'power3.out',
-          clearProps: 'opacity,filter,transform',
+          duration: 0.38,
+          ease: 'power2.out',
+          clearProps: 'opacity,transform',
         },
-        0.2
+        0.16
       );
     }
 
     if (mainPanels.length > 0) {
       tl.fromTo(
         mainPanels,
-        { opacity: 0, y: 32, scale: 0.97, filter: 'blur(12px)' },
+        { opacity: 0, y: 26, scale: 0.98, force3D: true },
         {
           opacity: 1,
           y: 0,
           scale: 1,
-          filter: 'blur(0px)',
-          duration: 0.6,
+          duration: 0.5,
           ease: 'power3.out',
-          clearProps: 'opacity,filter,transform',
-        },
-        0.22
-      );
-    }
-
-    if (cells.length > 0) {
-      tl.fromTo(
-        cells,
-        { opacity: 0, y: 10 },
-        {
-          opacity: 1,
-          y: 0,
-          duration: 0.34,
-          stagger: { amount: 0.28, from: 'start' },
-          ease: 'power2.out',
           clearProps: 'opacity,transform',
         },
-        0.3
+        0.18
       );
     }
 
     if (cardEls.length > 0) {
       tl.fromTo(
         cardEls,
-        { opacity: 0, scale: 0.84, y: 14, filter: 'blur(6px)' },
+        { opacity: 0, scale: 0.9, y: 12, force3D: true },
         {
           opacity: 1,
           scale: 1,
           y: 0,
-          filter: 'blur(0px)',
-          duration: 0.46,
-          stagger: 0.045,
-          ease: 'back.out(1.8)',
-          clearProps: 'opacity,filter,transform',
+          duration: 0.38,
+          stagger: 0.035,
+          ease: 'back.out(1.6)',
+          clearProps: 'opacity,transform',
         },
-        0.42
+        0.32
       );
     }
 
@@ -282,43 +285,46 @@ export default function App() {
     };
   }, [entranceRunId]);
 
-  // Suscripción en tiempo real cuando Supabase está activo
+  // Suscripción en tiempo real con debounce para evitar ráfagas repetidas de recarga
   useEffect(() => {
     if (storageMode !== 'supabase') return;
+
+    let debounceTimer: number | null = null;
+    const scheduleReload = () => {
+      if (Date.now() - lastLocalMutationRef.current < 1200) return;
+      if (debounceTimer !== null) window.clearTimeout(debounceTimer);
+      debounceTimer = window.setTimeout(() => {
+        debounceTimer = null;
+        void loadAll(false);
+      }, 300);
+    };
 
     const channel = supabase
       .channel('calendario-ibb-live')
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'content_cards' },
-        () => {
-          void loadAll(false);
-        }
+        scheduleReload
       )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'card_activity' },
-        () => {
-          void loadAll(false);
-        }
+        scheduleReload
       )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'team_users' },
-        () => {
-          void loadAll(false);
-        }
+        scheduleReload
       )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'social_platforms' },
-        () => {
-          void loadAll(false);
-        }
+        scheduleReload
       )
       .subscribe();
 
     return () => {
+      if (debounceTimer !== null) window.clearTimeout(debounceTimer);
       void supabase.removeChannel(channel);
     };
   }, [storageMode, loadAll]);
@@ -327,6 +333,19 @@ export default function App() {
     () => getPermissions(profile?.role || 'visitor'),
     [profile?.role]
   );
+
+  // Mapas O(1) para evitar búsquedas lineales por cada tarjeta renderizada
+  const platformMap = useMemo(() => {
+    const map = new Map<string, SocialPlatform>();
+    for (const p of platforms) map.set(p.slug, p);
+    return map;
+  }, [platforms]);
+
+  const userMap = useMemo(() => {
+    const map = new Map<string, TeamUser>();
+    for (const u of users) map.set(u.username.toLowerCase(), u);
+    return map;
+  }, [users]);
 
   // Tarjetas del mes visible (para estadísticas en vista calendario) o todas (en tablero)
   const cardsInScope = useMemo(() => {
@@ -348,10 +367,10 @@ export default function App() {
     });
   }, [cards, statusFilter, platformFilter, searchQuery]);
 
-  const handleLogin = (nextProfile: ActiveProfile) => {
+  const handleLogin = useCallback((nextProfile: ActiveProfile) => {
     localStorage.setItem(SESSION_STORAGE_KEY, nextProfile.username);
     setWelcomeProfile(nextProfile);
-  };
+  }, []);
 
   const handleWelcomeComplete = useCallback(() => {
     setWelcomeProfile((pending) => {
@@ -363,160 +382,216 @@ export default function App() {
     });
   }, []);
 
-  const handleLogout = () => {
+  const handleLogout = useCallback(() => {
     localStorage.removeItem(SESSION_STORAGE_KEY);
     setProfile(null);
     setWelcomeProfile(null);
     setEntranceRunId(0);
     setModalState({ open: false });
     setAdminPanel({ open: false, tab: 'users' });
-  };
+  }, []);
 
-  const handlePrevMonth = () => {
+  const handlePrevMonth = useCallback(() => {
     setMonthDirection(-1);
-    if (currentMonth === 0) {
-      setCurrentMonth(11);
-      setCurrentYear((y) => y - 1);
-    } else {
-      setCurrentMonth((m) => m - 1);
-    }
-  };
+    setCurrentMonth((m) => {
+      if (m === 0) {
+        setCurrentYear((y) => y - 1);
+        return 11;
+      }
+      return m - 1;
+    });
+  }, []);
 
-  const handleNextMonth = () => {
+  const handleNextMonth = useCallback(() => {
     setMonthDirection(1);
-    if (currentMonth === 11) {
-      setCurrentMonth(0);
-      setCurrentYear((y) => y + 1);
-    } else {
-      setCurrentMonth((m) => m + 1);
-    }
-  };
+    setCurrentMonth((m) => {
+      if (m === 11) {
+        setCurrentYear((y) => y + 1);
+        return 0;
+      }
+      return m + 1;
+    });
+  }, []);
 
-  const handleToday = () => {
+  const handleToday = useCallback(() => {
     const now = new Date();
     setMonthDirection(0);
     setCurrentYear(now.getFullYear());
     setCurrentMonth(now.getMonth());
-  };
+  }, []);
 
-  const handleCreateCard = async (input: CreateCardInput) => {
-    if (!profile || !permissions.canCreateCard) return;
-    const { card, activity } = await createCardRecord(storageMode, input, profile);
-    setCards((prev) => [...prev, card]);
-    setActivities((prev) => [activity, ...prev]);
-    setLastMovedCardId(card.id);
-    window.setTimeout(() => setLastMovedCardId(null), 700);
-    showSuccess('Tarjeta creada', `Programada para el ${formatShortDateES(card.scheduled_date)}`);
-  };
+  const handleOpenCard = useCallback((c: ContentCard) => {
+    setModalState({ open: true, mode: 'view', cardId: c.id });
+  }, []);
 
-  const handleUpdateCard = async (card: ContentCard, patch: Partial<CreateCardInput>) => {
-    if (
-      !profile ||
-      (!permissions.canEditContent && !permissions.canChangeStatus && !permissions.canMoveDate)
-    ) {
-      return;
-    }
-    const { card: updated, activities: newActs } = await updateCardRecord(
-      storageMode,
-      card,
-      patch,
-      profile
-    );
-    setCards((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
-    if (newActs.length > 0) {
-      setActivities((prev) => [...newActs, ...prev]);
-    }
+  const handleCreateOnDate = useCallback((dateIso: string) => {
+    setModalState({ open: true, mode: 'create', initialDateIso: dateIso });
+  }, []);
 
-    if (patch.status && patch.status === 'publicado' && card.status !== 'publicado') {
-      showSuccess(
-        '¡Publicado en redes!',
-        `${profile.username} marcó "${updated.title}" como Publicado`
+  const handleCreateCard = useCallback(
+    async (input: CreateCardInput) => {
+      if (!profile || !permissions.canCreateCard) return;
+      lastLocalMutationRef.current = Date.now();
+      const { card, activity } = await createCardRecord(storageMode, input, profile);
+      setCards((prev) => [...prev, card]);
+      setActivities((prev) => [activity, ...prev]);
+      setLastMovedCardId(card.id);
+      window.setTimeout(() => setLastMovedCardId(null), 650);
+      showSuccess('Tarjeta creada', `Programada para el ${formatShortDateES(card.scheduled_date)}`);
+    },
+    [profile, permissions.canCreateCard, storageMode, showSuccess]
+  );
+
+  const handleUpdateCard = useCallback(
+    async (card: ContentCard, patch: Partial<CreateCardInput>) => {
+      if (
+        !profile ||
+        (!permissions.canEditContent && !permissions.canChangeStatus && !permissions.canMoveDate)
+      ) {
+        return;
+      }
+      lastLocalMutationRef.current = Date.now();
+      const { card: updated, activities: newActs } = await updateCardRecord(
+        storageMode,
+        card,
+        patch,
+        profile
       );
-    } else if (patch.scheduled_date && patch.scheduled_date !== card.scheduled_date) {
-      setLastMovedCardId(updated.id);
-      window.setTimeout(() => setLastMovedCardId(null), 700);
-      showSuccess(
-        'Fecha actualizada',
-        `Movida al ${formatShortDateES(updated.scheduled_date)} por ${profile.username}`
-      );
-    } else {
-      showSuccess('Cambios guardados', `Actualizado por ${profile.username}`);
-    }
-  };
+      setCards((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+      if (newActs.length > 0) {
+        setActivities((prev) => [...newActs, ...prev]);
+      }
 
-  const handleQuickStatusChange = async (card: ContentCard, nextStatus: CardStatus) => {
-    if (!profile || !permissions.canChangeStatus) return;
-    const { card: updated, activities: newActs } = await updateCardRecord(
+      if (patch.status && patch.status === 'publicado' && card.status !== 'publicado') {
+        showSuccess(
+          '¡Publicado en redes!',
+          `${profile.username} marcó "${updated.title}" como Publicado`
+        );
+      } else if (patch.scheduled_date && patch.scheduled_date !== card.scheduled_date) {
+        setLastMovedCardId(updated.id);
+        window.setTimeout(() => setLastMovedCardId(null), 650);
+        showSuccess(
+          'Fecha actualizada',
+          `Movida al ${formatShortDateES(updated.scheduled_date)} por ${profile.username}`
+        );
+      } else {
+        showSuccess('Cambios guardados', `Actualizado por ${profile.username}`);
+      }
+    },
+    [
+      profile,
+      permissions.canEditContent,
+      permissions.canChangeStatus,
+      permissions.canMoveDate,
       storageMode,
-      card,
-      { status: nextStatus },
-      profile
-    );
-    setCards((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
-    if (newActs.length > 0) {
-      setActivities((prev) => [...newActs, ...prev]);
-    }
-    if (nextStatus === 'publicado') {
-      showSuccess('¡Publicado!', `"${updated.title}" pasó a Publicado`);
-    } else {
-      showSuccess(`Estado: ${STATUS_CONFIG[nextStatus].label}`, `Por ${profile.username}`);
-    }
-  };
+      showSuccess,
+    ]
+  );
 
-  const handleMoveCardDate = async (card: ContentCard, targetDateIso: string) => {
-    if (!profile || !permissions.canMoveDate) return;
-    await handleUpdateCard(card, { scheduled_date: targetDateIso });
-  };
+  const handleQuickStatusChange = useCallback(
+    async (card: ContentCard, nextStatus: CardStatus) => {
+      if (!profile || !permissions.canChangeStatus) return;
+      lastLocalMutationRef.current = Date.now();
+      const { card: updated, activities: newActs } = await updateCardRecord(
+        storageMode,
+        card,
+        { status: nextStatus },
+        profile
+      );
+      setCards((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+      if (newActs.length > 0) {
+        setActivities((prev) => [...newActs, ...prev]);
+      }
+      if (nextStatus === 'publicado') {
+        showSuccess('¡Publicado!', `"${updated.title}" pasó a Publicado`);
+      } else {
+        showSuccess(`Estado: ${STATUS_CONFIG[nextStatus].label}`, `Por ${profile.username}`);
+      }
+    },
+    [profile, permissions.canChangeStatus, storageMode, showSuccess]
+  );
 
-  const handleDeleteCard = async (card: ContentCard) => {
-    if (!profile || !permissions.canDeleteCard) return;
-    await deleteCardRecord(storageMode, card.id);
-    setCards((prev) => prev.filter((c) => c.id !== card.id));
-    setActivities((prev) => prev.filter((a) => a.card_id !== card.id));
-    showSuccess('Tarjeta eliminada', card.title);
-  };
+  const handleMoveCardDate = useCallback(
+    async (card: ContentCard, targetDateIso: string) => {
+      if (!profile || !permissions.canMoveDate) return;
+      await handleUpdateCard(card, { scheduled_date: targetDateIso });
+    },
+    [profile, permissions.canMoveDate, handleUpdateCard]
+  );
 
-  const handleCreateUser = async (input: {
-    real_name: string;
-    username: string;
-    role: TeamRole;
-    avatar_color: string;
-  }) => {
-    if (!permissions.canManageUsers) return;
-    const created = await createUserRecord(storageMode, input);
-    setUsers((prev) => [...prev, created]);
-    showSuccess('Usuario añadido', `${created.real_name} (@${created.username})`);
-  };
+  const handleDeleteCard = useCallback(
+    async (card: ContentCard) => {
+      if (!profile || !permissions.canDeleteCard) return;
+      lastLocalMutationRef.current = Date.now();
+      await deleteCardRecord(storageMode, card.id);
+      setCards((prev) => prev.filter((c) => c.id !== card.id));
+      setActivities((prev) => prev.filter((a) => a.card_id !== card.id));
+      showSuccess('Tarjeta eliminada', card.title);
+    },
+    [profile, permissions.canDeleteCard, storageMode, showSuccess]
+  );
 
-  const handleUpdateUserRole = async (userId: string, role: TeamRole) => {
-    if (!permissions.canManageUsers) return;
-    const updated = await updateUserRoleRecord(storageMode, userId, role);
-    setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
-    showSuccess('Nivel actualizado', `${updated.username} ahora es ${ROLE_LABELS[role]}`);
-  };
+  const handleCreateUser = useCallback(
+    async (input: {
+      real_name: string;
+      username: string;
+      role: TeamRole;
+      avatar_color: string;
+    }) => {
+      if (!permissions.canManageUsers) return;
+      lastLocalMutationRef.current = Date.now();
+      const created = await createUserRecord(storageMode, input);
+      setUsers((prev) => [...prev, created]);
+      showSuccess('Usuario añadido', `${created.real_name} (@${created.username})`);
+    },
+    [permissions.canManageUsers, storageMode, showSuccess]
+  );
 
-  const handleDeleteUser = async (userId: string) => {
-    if (!permissions.canManageUsers) return;
-    await deleteUserRecord(storageMode, userId);
-    setUsers((prev) => prev.filter((u) => u.id !== userId));
-    showSuccess('Usuario eliminado');
-  };
+  const handleUpdateUserRole = useCallback(
+    async (userId: string, role: TeamRole) => {
+      if (!permissions.canManageUsers) return;
+      lastLocalMutationRef.current = Date.now();
+      const updated = await updateUserRoleRecord(storageMode, userId, role);
+      setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
+      showSuccess('Nivel actualizado', `${updated.username} ahora es ${ROLE_LABELS[role]}`);
+    },
+    [permissions.canManageUsers, storageMode, showSuccess]
+  );
 
-  const handleTogglePlatform = async (platformId: string, isActive: boolean) => {
-    if (!permissions.canManagePlatforms) return;
-    const updated = await togglePlatformRecord(storageMode, platformId, isActive);
-    setPlatforms((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
-    showSuccess(updated.is_active ? `${updated.name} activada` : `${updated.name} pausada`);
-  };
+  const handleDeleteUser = useCallback(
+    async (userId: string) => {
+      if (!permissions.canManageUsers) return;
+      lastLocalMutationRef.current = Date.now();
+      await deleteUserRecord(storageMode, userId);
+      setUsers((prev) => prev.filter((u) => u.id !== userId));
+      showSuccess('Usuario eliminado');
+    },
+    [permissions.canManageUsers, storageMode, showSuccess]
+  );
 
-  const handleCreatePlatform = async (input: { name: string; accent_color: string }) => {
-    if (!permissions.canManagePlatforms) return;
-    const created = await createPlatformRecord(storageMode, input);
-    setPlatforms((prev) => [...prev, created]);
-    showSuccess('Red social añadida', created.name);
-  };
+  const handleTogglePlatform = useCallback(
+    async (platformId: string, isActive: boolean) => {
+      if (!permissions.canManagePlatforms) return;
+      lastLocalMutationRef.current = Date.now();
+      const updated = await togglePlatformRecord(storageMode, platformId, isActive);
+      setPlatforms((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+      showSuccess(updated.is_active ? `${updated.name} activada` : `${updated.name} pausada`);
+    },
+    [permissions.canManagePlatforms, storageMode, showSuccess]
+  );
 
-  const handleRetrySupabase = async () => {
+  const handleCreatePlatform = useCallback(
+    async (input: { name: string; accent_color: string }) => {
+      if (!permissions.canManagePlatforms) return;
+      lastLocalMutationRef.current = Date.now();
+      const created = await createPlatformRecord(storageMode, input);
+      setPlatforms((prev) => [...prev, created]);
+      showSuccess('Red social añadida', created.name);
+    },
+    [permissions.canManagePlatforms, storageMode, showSuccess]
+  );
+
+  const handleRetrySupabase = useCallback(async () => {
     const payload = await bootstrapData();
     setStorageMode(payload.mode);
     setSupabaseError(payload.supabaseError);
@@ -529,7 +604,9 @@ export default function App() {
     } else {
       showSuccess('Aún en modo local', 'Verifica que ejecutaste el SQL en Supabase');
     }
-  };
+  }, [showSuccess]);
+
+  const handleDismissToast = useCallback(() => setToast(null), []);
 
   if (loading) {
     return (
@@ -543,14 +620,18 @@ export default function App() {
 
   // Pantalla de bienvenida con confetti y tarjeta del usuario (solo al iniciar sesión)
   if (welcomeProfile) {
-    return <WelcomeSequence profile={welcomeProfile} onComplete={handleWelcomeComplete} />;
+    return (
+      <Suspense fallback={<main className="login-shell" />}>
+        <WelcomeSequence profile={welcomeProfile} onComplete={handleWelcomeComplete} />
+      </Suspense>
+    );
   }
 
   if (!profile) {
     return (
       <>
         <LoginGate users={users} storageMode={storageMode} onLogin={handleLogin} />
-        <SuccessCheckOverlay toast={toast} onDismiss={() => setToast(null)} />
+        <SuccessCheckOverlay toast={toast} onDismiss={handleDismissToast} />
       </>
     );
   }
@@ -614,30 +695,30 @@ export default function App() {
             monthIndex={currentMonth}
             direction={monthDirection}
             cards={filteredCards}
-            platforms={platforms}
-            users={users}
+            platformMap={platformMap}
+            userMap={userMap}
             permissions={permissions}
             lastMovedCardId={lastMovedCardId}
             onPrevMonth={handlePrevMonth}
             onNextMonth={handleNextMonth}
             onToday={handleToday}
-            onOpenCard={(c) => setModalState({ open: true, mode: 'view', cardId: c.id })}
-            onCreateOnDate={(dateIso) =>
-              setModalState({ open: true, mode: 'create', initialDateIso: dateIso })
-            }
+            onOpenCard={handleOpenCard}
+            onCreateOnDate={handleCreateOnDate}
             onQuickStatusChange={handleQuickStatusChange}
             onMoveCardDate={handleMoveCardDate}
           />
         ) : (
-          <KanbanBoard
-            cards={filteredCards}
-            platforms={platforms}
-            users={users}
-            permissions={permissions}
-            lastMovedCardId={lastMovedCardId}
-            onOpenCard={(c) => setModalState({ open: true, mode: 'view', cardId: c.id })}
-            onQuickStatusChange={handleQuickStatusChange}
-          />
+          <Suspense fallback={<div className="calendar-panel" style={{ minHeight: '420px' }} />}>
+            <KanbanBoard
+              cards={filteredCards}
+              platformMap={platformMap}
+              userMap={userMap}
+              permissions={permissions}
+              lastMovedCardId={lastMovedCardId}
+              onOpenCard={handleOpenCard}
+              onQuickStatusChange={handleQuickStatusChange}
+            />
+          </Suspense>
         )}
       </main>
 
@@ -663,26 +744,28 @@ export default function App() {
       )}
 
       {adminPanel.open && permissions.canManageUsers && (
-        <AdminPanelModal
-          initialTab={adminPanel.tab}
-          currentProfile={profile}
-          permissions={permissions}
-          users={users}
-          platforms={platforms}
-          cards={cards}
-          storageMode={storageMode}
-          supabaseError={supabaseError}
-          onClose={() => setAdminPanel((prev) => ({ ...prev, open: false }))}
-          onCreateUser={handleCreateUser}
-          onUpdateUserRole={handleUpdateUserRole}
-          onDeleteUser={handleDeleteUser}
-          onTogglePlatform={handleTogglePlatform}
-          onCreatePlatform={handleCreatePlatform}
-          onRetrySupabase={handleRetrySupabase}
-        />
+        <Suspense fallback={null}>
+          <AdminPanelModal
+            initialTab={adminPanel.tab}
+            currentProfile={profile}
+            permissions={permissions}
+            users={users}
+            platforms={platforms}
+            cards={cards}
+            storageMode={storageMode}
+            supabaseError={supabaseError}
+            onClose={() => setAdminPanel((prev) => ({ ...prev, open: false }))}
+            onCreateUser={handleCreateUser}
+            onUpdateUserRole={handleUpdateUserRole}
+            onDeleteUser={handleDeleteUser}
+            onTogglePlatform={handleTogglePlatform}
+            onCreatePlatform={handleCreatePlatform}
+            onRetrySupabase={handleRetrySupabase}
+          />
+        </Suspense>
       )}
 
-      <SuccessCheckOverlay toast={toast} onDismiss={() => setToast(null)} />
+      <SuccessCheckOverlay toast={toast} onDismiss={handleDismissToast} />
     </div>
   );
 }

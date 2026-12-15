@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import {
   Award,
   CalendarDays,
@@ -33,7 +34,7 @@ interface TopBarProps {
   onLogout: () => void;
 }
 
-export function TopBar({
+export const TopBar = memo(function TopBar({
   profile,
   permissions,
   viewMode,
@@ -163,7 +164,7 @@ export function TopBar({
       </div>
     </header>
   );
-}
+});
 
 export function RoleNoticeBanner({
   profile,

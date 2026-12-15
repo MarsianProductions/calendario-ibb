@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import gsap from 'gsap';
-import { prefersReducedMotion } from '../lib/animations';
+import { isCompactViewport, prefersReducedMotion } from '../lib/animations';
 
 export interface SuccessToastPayload {
   id: number;
@@ -15,6 +15,7 @@ interface SuccessCheckOverlayProps {
 
 /**
  * Success check con heavy blur y ease appear en GSAP + trazado animado del checkmark.
+ * Calibrado para mantenerse fluido también en móviles Android de gama media.
  */
 export function SuccessCheckOverlay({ toast, onDismiss }: SuccessCheckOverlayProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -30,9 +31,13 @@ export function SuccessCheckOverlay({ toast, onDismiss }: SuccessCheckOverlayPro
     if (!container) return;
 
     if (prefersReducedMotion()) {
-      const timer = window.setTimeout(onDismiss, 2200);
+      const timer = window.setTimeout(onDismiss, 2000);
       return () => window.clearTimeout(timer);
     }
+
+    const compact = isCompactViewport();
+    const enterBlur = compact ? 'blur(10px)' : 'blur(18px)';
+    const exitBlur = compact ? 'blur(8px)' : 'blur(14px)';
 
     gsap.killTweensOf([container, path, circle]);
 
@@ -51,31 +56,33 @@ export function SuccessCheckOverlay({ toast, onDismiss }: SuccessCheckOverlayPro
       container,
       {
         opacity: 0,
-        scale: 1.28,
-        y: 22,
-        filter: 'blur(24px)',
+        scale: 1.2,
+        y: 18,
+        filter: enterBlur,
+        force3D: true,
       },
       {
         opacity: 1,
         scale: 1,
         y: 0,
         filter: 'blur(0px)',
-        duration: 0.56,
+        duration: 0.48,
         ease: 'power4.out',
+        clearProps: 'filter',
       }
     );
 
     if (circle) {
       tl.fromTo(
         circle,
-        { scale: 0.55, filter: 'blur(10px)' },
+        { scale: 0.6, force3D: true },
         {
           scale: 1,
-          filter: 'blur(0px)',
-          duration: 0.42,
-          ease: 'back.out(2.2)',
+          duration: 0.36,
+          ease: 'back.out(2.1)',
+          clearProps: 'transform',
         },
-        0.08
+        0.06
       );
     }
 
@@ -84,21 +91,21 @@ export function SuccessCheckOverlay({ toast, onDismiss }: SuccessCheckOverlayPro
         path,
         {
           strokeDashoffset: 0,
-          duration: 0.36,
+          duration: 0.32,
           ease: 'power3.out',
         },
-        0.18
+        0.14
       );
     }
 
     tl.to(container, {
       opacity: 0,
       scale: 0.94,
-      y: 12,
-      filter: 'blur(16px)',
-      duration: 0.42,
+      y: 10,
+      filter: exitBlur,
+      duration: 0.36,
       ease: 'power3.in',
-      delay: 1.75,
+      delay: 1.65,
     });
 
     return () => {

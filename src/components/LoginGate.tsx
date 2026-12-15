@@ -24,51 +24,63 @@ export function LoginGate({ users, storageMode, onLogin }: LoginGateProps) {
   const cardRef = useRef<HTMLDivElement>(null);
   const spotRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const hasFinePointerRef = useRef(false);
 
   useEffect(() => {
-    inputRef.current?.focus();
+    hasFinePointerRef.current =
+      typeof window !== 'undefined' && window.matchMedia('(pointer: fine)').matches;
+
+    if (hasFinePointerRef.current) {
+      inputRef.current?.focus();
+    }
+
     const card = cardRef.current;
     if (!card || prefersReducedMotion()) return;
 
-    const ctx = gsap.context(() => {
-      gsap.fromTo(
-        card,
-        { opacity: 0, y: 26, scale: 0.95, filter: 'blur(12px)' },
-        {
-          opacity: 1,
-          y: 0,
-          scale: 1,
-          filter: 'blur(0px)',
-          duration: 0.65,
-          ease: 'power3.out',
-          clearProps: 'filter,transform',
-        }
-      );
-      gsap.fromTo(
-        '.login-palette-bar span',
-        { scaleX: 0, transformOrigin: 'left center' },
-        {
-          scaleX: 1,
-          duration: 0.5,
-          stagger: 0.06,
-          delay: 0.16,
-          ease: 'power3.out',
-        }
-      );
-    }, card);
+    const stripes = card.querySelectorAll('.login-palette-bar span');
+    const tl = gsap.timeline();
 
-    return () => ctx.revert();
+    tl.fromTo(
+      card,
+      { opacity: 0, y: 22, scale: 0.96, force3D: true },
+      {
+        opacity: 1,
+        y: 0,
+        scale: 1,
+        duration: 0.48,
+        ease: 'power3.out',
+        clearProps: 'opacity,transform',
+      },
+      0
+    ).fromTo(
+      stripes,
+      { scaleX: 0, transformOrigin: 'left center', force3D: true },
+      {
+        scaleX: 1,
+        duration: 0.42,
+        stagger: 0.05,
+        ease: 'power3.out',
+        clearProps: 'transform',
+      },
+      0.12
+    );
+
+    return () => {
+      tl.progress(1).kill();
+    };
   }, []);
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!hasFinePointerRef.current || prefersReducedMotion()) return;
     const spot = spotRef.current;
-    if (!spot || prefersReducedMotion()) return;
+    if (!spot) return;
     gsap.to(spot, {
-      left: e.clientX,
-      top: e.clientY,
-      duration: 0.65,
+      x: e.clientX,
+      y: e.clientY,
+      duration: 0.55,
       ease: 'power3.out',
       overwrite: 'auto',
+      force3D: true,
     });
   };
 
@@ -83,11 +95,11 @@ export function LoginGate({ users, storageMode, onLogin }: LoginGateProps) {
 
     gsap.to(card, {
       opacity: 0,
-      scale: 0.9,
-      y: -26,
-      filter: 'blur(16px)',
-      duration: 0.36,
+      scale: 0.92,
+      y: -22,
+      duration: 0.28,
       ease: 'power3.in',
+      force3D: true,
       onComplete: () => onLogin(nextProfile),
     });
   };
@@ -129,12 +141,7 @@ export function LoginGate({ users, storageMode, onLogin }: LoginGateProps) {
 
   return (
     <main className="login-shell" onMouseMove={handleMouseMove}>
-      <div
-        ref={spotRef}
-        className="login-ambient-spot"
-        style={{ left: '50%', top: '38%' }}
-        aria-hidden="true"
-      />
+      <div ref={spotRef} className="login-ambient-spot" aria-hidden="true" />
 
       <section ref={cardRef} className="login-card" aria-label="Acceso al Calendario IBB">
         <div className="login-palette-bar" aria-hidden="true">

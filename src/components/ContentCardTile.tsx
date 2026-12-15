@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import { Calendar, FolderOpen, GripVertical, PlayCircle } from 'lucide-react';
 import {
   getInitials,
@@ -12,7 +12,6 @@ import {
 } from '../types';
 import {
   animateCardDropSettle,
-  animateCardTap,
   firePublishedConfetti,
 } from '../lib/animations';
 import { formatShortDateES } from '../lib/dateUtils';
@@ -21,8 +20,8 @@ import { PlatformIcon, StatusIcon } from './Icons';
 
 interface ContentCardTileProps {
   card: ContentCard;
-  platforms: SocialPlatform[];
-  users: TeamUser[];
+  platformObj?: SocialPlatform;
+  creatorObj?: TeamUser;
   permissions: PermissionSet;
   showDateBadge?: boolean;
   compact?: boolean;
@@ -33,10 +32,10 @@ interface ContentCardTileProps {
   onDragEndCard?: () => void;
 }
 
-export function ContentCardTile({
+export const ContentCardTile = memo(function ContentCardTile({
   card,
-  platforms,
-  users,
+  platformObj,
+  creatorObj,
   permissions,
   showDateBadge = false,
   compact = true,
@@ -48,11 +47,7 @@ export function ContentCardTile({
 }: ContentCardTileProps) {
   const cardRef = useRef<HTMLElement>(null);
   const statusCfg = STATUS_CONFIG[card.status];
-  const platformObj = platforms.find((p) => p.slug === card.platform);
   const platformLabel = platformObj?.name || card.platform;
-  const creatorObj = users.find(
-    (u) => u.username.toLowerCase() === card.created_by_username.toLowerCase()
-  );
   const creatorColor = creatorObj?.avatar_color || '#C069E6';
 
   useEffect(() => {
@@ -62,7 +57,6 @@ export function ContentCardTile({
   }, [justDropped]);
 
   const handleCardClick = () => {
-    animateCardTap(cardRef.current);
     onOpenCard(card);
   };
 
@@ -184,4 +178,4 @@ export function ContentCardTile({
       </div>
     </article>
   );
-}
+});

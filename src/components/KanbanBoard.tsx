@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import {
   STATUS_CONFIG,
@@ -16,18 +16,18 @@ import { ContentCardTile } from './ContentCardTile';
 
 interface KanbanBoardProps {
   cards: ContentCard[];
-  platforms: SocialPlatform[];
-  users: TeamUser[];
+  platformMap: Map<string, SocialPlatform>;
+  userMap: Map<string, TeamUser>;
   permissions: PermissionSet;
   lastMovedCardId: string | null;
   onOpenCard: (card: ContentCard) => void;
   onQuickStatusChange: (card: ContentCard, nextStatus: CardStatus) => void;
 }
 
-export function KanbanBoard({
+export const KanbanBoard = memo(function KanbanBoard({
   cards,
-  platforms,
-  users,
+  platformMap,
+  userMap,
   permissions,
   lastMovedCardId,
   onOpenCard,
@@ -45,12 +45,12 @@ export function KanbanBoard({
 
     const tween = gsap.fromTo(
       cols,
-      { opacity: 0, y: 18 },
+      { opacity: 0, y: 14, force3D: true },
       {
         opacity: 1,
         y: 0,
-        duration: 0.45,
-        stagger: 0.07,
+        duration: 0.36,
+        stagger: 0.05,
         ease: 'power3.out',
         clearProps: 'opacity,transform',
       }
@@ -129,8 +129,8 @@ export function KanbanBoard({
                   <ContentCardTile
                     key={card.id}
                     card={card}
-                    platforms={platforms}
-                    users={users}
+                    platformObj={platformMap.get(card.platform)}
+                    creatorObj={userMap.get(card.created_by_username.toLowerCase())}
                     permissions={permissions}
                     showDateBadge
                     compact={false}
@@ -151,4 +151,4 @@ export function KanbanBoard({
       })}
     </section>
   );
-}
+});

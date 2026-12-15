@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import gsap from 'gsap';
 import { prefersReducedMotion } from '../lib/animations';
 
@@ -9,12 +9,21 @@ interface PopNumberProps {
 }
 
 /**
- * Números con animación pop-in elástica con GSAP cada vez que cambian o aparecen.
+ * Números con animación pop-in elástica 100% en GPU (transform + opacity).
  */
-export function PopNumber({ value, className = '', popKey }: PopNumberProps) {
+export const PopNumber = memo(function PopNumber({
+  value,
+  className = '',
+  popKey,
+}: PopNumberProps) {
   const ref = useRef<HTMLSpanElement>(null);
+  const firstRenderRef = useRef(true);
 
   useEffect(() => {
+    if (firstRenderRef.current) {
+      firstRenderRef.current = false;
+      return;
+    }
     const el = ref.current;
     if (!el || prefersReducedMotion()) return;
 
@@ -22,19 +31,18 @@ export function PopNumber({ value, className = '', popKey }: PopNumberProps) {
     gsap.fromTo(
       el,
       {
-        scale: 0.42,
-        y: 10,
+        scale: 0.48,
+        y: 9,
         opacity: 0,
-        filter: 'blur(5px)',
+        force3D: true,
       },
       {
         scale: 1,
         y: 0,
         opacity: 1,
-        filter: 'blur(0px)',
-        duration: 0.52,
-        ease: 'back.out(2.4)',
-        clearProps: 'opacity,filter,transform',
+        duration: 0.44,
+        ease: 'back.out(2.2)',
+        clearProps: 'opacity,transform',
       }
     );
   }, [value, popKey]);
@@ -44,4 +52,4 @@ export function PopNumber({ value, className = '', popKey }: PopNumberProps) {
       {value}
     </span>
   );
-}
+});

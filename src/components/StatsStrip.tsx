@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { Search, X } from 'lucide-react';
 import {
   STATUS_CONFIG,
@@ -20,7 +21,7 @@ interface StatsStripProps {
   onSearchChange: (q: string) => void;
 }
 
-export function StatsStrip({
+export const StatsStrip = memo(function StatsStrip({
   cardsInScope,
   platforms,
   activeStatusFilter,
@@ -134,4 +135,4 @@ export function StatsStrip({
       </div>
     </section>
   );
-}
+});
