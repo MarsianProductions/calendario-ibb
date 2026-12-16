@@ -10,10 +10,20 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (id.includes('node_modules')) {
-            if (id.includes('@supabase')) return 'vendor-supabase';
             if (id.includes('gsap')) return 'vendor-gsap';
             if (id.includes('lucide-react')) return 'vendor-icons';
-            if (id.includes('react-dom') || id.includes('/react/')) return 'vendor-react';
+            if (id.includes('react-dom') || id.includes('/react/') || id.includes('scheduler')) {
+              return 'vendor-react';
+            }
+            if (id.includes('canvas-confetti')) return undefined;
+            return 'vendor-supabase';
+          }
+          if (
+            id.includes('/src/lib/security') ||
+            id.includes('/src/lib/supabaseConfig') ||
+            id.endsWith('/src/types.ts')
+          ) {
+            return 'security-core';
           }
           return undefined;
         },
