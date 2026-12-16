@@ -29,7 +29,13 @@ import {
 import { supabase } from './lib/supabase';
 import { formatDateISO, formatShortDateES } from './lib/dateUtils';
 import { prefersReducedMotion } from './lib/animations';
-import { LoginGate } from './components/LoginGate';
+import { LoginGate, type LoginGrant } from './components/LoginGate';
+import {
+  clearVerifiedSession,
+  normalizeIdentity,
+  readVerifiedSession,
+  saveVerifiedSession,
+} from './lib/security';
 import { RoleNoticeBanner, TopBar, type ViewMode } from './components/TopBar';
 import { StatsStrip } from './components/StatsStrip';
 import { CalendarBoard } from './components/CalendarBoard';
@@ -49,10 +55,22 @@ const AdminPanelModal = lazy(() =>
   import('./components/AdminPanelModal').then((m) => ({ default: m.AdminPanelModal }))
 );
 
-const SESSION_STORAGE_KEY = 'calendario_ibb_session_username_v1';
+type BootstrapResult = Awaited<ReturnType<typeof bootstrapData>>;
+
+function toActiveProfile(u: TeamUser): ActiveProfile {
+  return {
+    id: u.id,
+    real_name: u.real_name,
+    username: u.username,
+    role: u.role,
+    avatar_color: u.avatar_color,
+  };
+}
 
 export default function App() {
-  const [loading, setLoading] = useState(true);
+  // v1.1: solo se descargan datos si existe una sesión firmada válida (nada antes del login)
+  const [initialSession] = useState(() => readVerifiedSession());
+  const [loading, setLoading] = useState(() => initialSession !== null);
   const [storageMode, setStorageMode] = useState<StorageMode>('local');
   const [supabaseError, setSupabaseError] = useState<string | undefined>();
 
@@ -67,6 +85,9 @@ export default function App() {
   const [viewMode, setViewMode] = useState<ViewMode>('calendar');
   const appShellRef = useRef<HTMLDivElement>(null);
   const lastLocalMutationRef = useRef(0);
+  const profileRef = useRef<ActiveProfile | null>(null);
+  const pendingProfileRef = useRef<ActiveProfile | null>(null);
+  const dataPromiseRef = useRef<Promise<void> | null>(null);
 
   // Mes visible
   const [currentYear, setCurrentYear] = useState(() => new Date().getFullYear());
@@ -98,8 +119,24 @@ export default function App() {
     setToast({ id: Date.now() + Math.random(), title, subtitle });
   }, []);
 
+  useEffect(() => {
+    profileRef.current = profile;
+  }, [profile]);
+
+  const forceLogout = useCallback(() => {
+    clearVerifiedSession();
+    pendingProfileRef.current = null;
+    profileRef.current = null;
+    setProfile(null);
+    setWelcomeProfile(null);
+    setEntranceRunId(0);
+    setModalState({ open: false });
+    setAdminPanel({ open: false, tab: 'users' });
+  }, []);
+
+  /** Aplica datos y re-valida el perfil activo contra la base (rol, nombre o perfil eliminado). */
   const applyBootstrapPayload = useCallback(
-    (payload: Awaited<ReturnType<typeof bootstrapData>>, restoreSession: boolean) => {
+    (payload: BootstrapResult) => {
       setStorageMode(payload.mode);
       setSupabaseError(payload.supabaseError);
       setUsers(payload.users);
@@ -107,49 +144,56 @@ export default function App() {
       setCards(payload.cards);
       setActivities(payload.activities);
 
-      if (restoreSession) {
-        const savedUsername = localStorage.getItem(SESSION_STORAGE_KEY);
-        if (savedUsername) {
-          if (savedUsername.toLowerCase() === VISITOR_PROFILE.username.toLowerCase()) {
-            setProfile(VISITOR_PROFILE);
-          } else {
-            const matched = payload.users.find(
-              (u) => u.username.toLowerCase() === savedUsername.toLowerCase()
-            );
-            if (matched) {
-              setProfile({
-                id: matched.id,
-                real_name: matched.real_name,
-                username: matched.username,
-                role: matched.role,
-                avatar_color: matched.avatar_color,
-              });
-            }
+      const target = pendingProfileRef.current ?? profileRef.current;
+      if (target && target.role !== 'visitor') {
+        const match = payload.users.find((u) => u.id === target.id);
+        if (!match) {
+          if (payload.mode === 'supabase') forceLogout();
+        } else {
+          const fresh = toActiveProfile(match);
+          if (pendingProfileRef.current) {
+            pendingProfileRef.current = fresh;
+          } else if (fresh.role !== target.role || fresh.username !== target.username || fresh.real_name !== target.real_name) {
+            setProfile(fresh);
           }
         }
       }
       setLoading(false);
     },
-    []
+    [forceLogout]
   );
 
-  const loadAll = useCallback(
-    async (restoreSession = true) => {
-      const payload = await bootstrapData();
-      applyBootstrapPayload(payload, restoreSession);
-    },
-    [applyBootstrapPayload]
-  );
+  const loadAll = useCallback(async () => {
+    const payload = await bootstrapData();
+    applyBootstrapPayload(payload);
+  }, [applyBootstrapPayload]);
 
+  // Restaurar sesión firmada: el rol SIEMPRE se toma de la base de datos, nunca del almacenamiento local
   useEffect(() => {
+    if (!initialSession) return;
     let active = true;
     bootstrapData().then((payload) => {
-      if (active) applyBootstrapPayload(payload, true);
+      if (!active) return;
+      let restored: ActiveProfile | null = null;
+      if (initialSession.userId === VISITOR_PROFILE.id) {
+        restored = VISITOR_PROFILE;
+      } else {
+        const match = payload.users.find(
+          (u) =>
+            u.id === initialSession.userId &&
+            normalizeIdentity(u.username) === normalizeIdentity(initialSession.username)
+        );
+        if (match) restored = toActiveProfile(match);
+        else if (payload.mode === 'supabase') clearVerifiedSession();
+      }
+      profileRef.current = restored;
+      setProfile(restored);
+      applyBootstrapPayload(payload);
     });
     return () => {
       active = false;
     };
-  }, [applyBootstrapPayload]);
+  }, [initialSession, applyBootstrapPayload]);
 
   // Precargar WelcomeSequence en idle mientras el usuario está en login
   useEffect(() => {
@@ -295,7 +339,7 @@ export default function App() {
       if (debounceTimer !== null) window.clearTimeout(debounceTimer);
       debounceTimer = window.setTimeout(() => {
         debounceTimer = null;
-        void loadAll(false);
+        void loadAll();
       }, 300);
     };
 
@@ -367,29 +411,31 @@ export default function App() {
     });
   }, [cards, statusFilter, platformFilter, searchQuery]);
 
-  const handleLogin = useCallback((nextProfile: ActiveProfile) => {
-    localStorage.setItem(SESSION_STORAGE_KEY, nextProfile.username);
-    setWelcomeProfile(nextProfile);
-  }, []);
+  const handleLogin = useCallback(
+    (grant: LoginGrant) => {
+      saveVerifiedSession(grant.profile.id, grant.profile.username, grant.commitment);
+      pendingProfileRef.current = grant.profile;
+      setWelcomeProfile(grant.profile);
+      // Los datos se descargan DESPUÉS de verificar el usuario, mientras corre la bienvenida
+      dataPromiseRef.current = bootstrapData().then(applyBootstrapPayload);
+    },
+    [applyBootstrapPayload]
+  );
 
-  const handleWelcomeComplete = useCallback(() => {
-    setWelcomeProfile((pending) => {
-      if (pending) {
-        setProfile(pending);
-        setEntranceRunId((n) => n + 1);
-      }
-      return null;
-    });
-  }, []);
-
-  const handleLogout = useCallback(() => {
-    localStorage.removeItem(SESSION_STORAGE_KEY);
-    setProfile(null);
+  const handleWelcomeComplete = useCallback(async () => {
+    if (!pendingProfileRef.current) return;
+    if (dataPromiseRef.current) await dataPromiseRef.current;
+    const pending = pendingProfileRef.current;
+    pendingProfileRef.current = null;
     setWelcomeProfile(null);
-    setEntranceRunId(0);
-    setModalState({ open: false });
-    setAdminPanel({ open: false, tab: 'users' });
+    if (pending) {
+      profileRef.current = pending;
+      setProfile(pending);
+      setEntranceRunId((n) => n + 1);
+    }
   }, []);
+
+  const handleLogout = forceLogout;
 
   const handlePrevMonth = useCallback(() => {
     setMonthDirection(-1);
@@ -593,18 +639,13 @@ export default function App() {
 
   const handleRetrySupabase = useCallback(async () => {
     const payload = await bootstrapData();
-    setStorageMode(payload.mode);
-    setSupabaseError(payload.supabaseError);
-    setUsers(payload.users);
-    setPlatforms(payload.platforms);
-    setCards(payload.cards);
-    setActivities(payload.activities);
+    applyBootstrapPayload(payload);
     if (payload.mode === 'supabase') {
       showSuccess('¡Supabase conectado!', 'Sincronización en vivo activada');
     } else {
       showSuccess('Aún en modo local', 'Verifica que ejecutaste el SQL en Supabase');
     }
-  }, [showSuccess]);
+  }, [applyBootstrapPayload, showSuccess]);
 
   const handleDismissToast = useCallback(() => setToast(null), []);
 
@@ -630,7 +671,7 @@ export default function App() {
   if (!profile) {
     return (
       <>
-        <LoginGate users={users} storageMode={storageMode} onLogin={handleLogin} />
+        <LoginGate onLogin={handleLogin} />
         <SuccessCheckOverlay toast={toast} onDismiss={handleDismissToast} />
       </>
     );

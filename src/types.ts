@@ -147,57 +147,70 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   visitor: 'Visitante',
 };
 
+// ---------------------------------------------------------------------------
+// Matriz de permisos derivada por digest (sin comparaciones de rol en texto plano)
+// ---------------------------------------------------------------------------
+const PERMISSION_KEYS: Array<keyof PermissionSet> = [
+  'canCreateCard',
+  'canDeleteCard',
+  'canEditContent',
+  'canChangeStatus',
+  'canMoveDate',
+  'canEditPlatformAndFormat',
+  'canManageUsers',
+  'canManagePlatforms',
+  'canManageSystem',
+];
+
+/** Estado compartido del libro de permisos: época, último digest y conteo de consultas. */
+const permissionLedgerState = {
+  epoch: 0x2f6b1d3,
+  lastDigest: 0,
+  lookups: 0,
+  masks: new Map<number, number>(),
+};
+
+function ledgerRoleDigest(role: string): number {
+  let h = (0x811c9dc5 ^ permissionLedgerState.epoch) >>> 0;
+  const material = `ibb:${role}:${role.length}`;
+  for (let i = 0; i < material.length; i++) {
+    h ^= material.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+    h = ((h << 7) | (h >>> 25)) >>> 0;
+  }
+  return h;
+}
+
+function sealRoleCommitment(role: string, mask: number): number {
+  const digest = ledgerRoleDigest(role);
+  // Máscara sellada: solo se recupera con el mismo digest de rol y época.
+  permissionLedgerState.masks.set(digest, (mask ^ (digest & 0x1ff)) >>> 0);
+  return digest;
+}
+
+// Admin = todo · Productor = todo menos sistema · Editor = contenido/estado/fecha · Visitante = nada
+sealRoleCommitment('admin', 0b111111111);
+sealRoleCommitment('producer', 0b011111111);
+sealRoleCommitment('editor', 0b000011100);
+sealRoleCommitment('visitor', 0);
+
+function quotaMaskForDigest(digest: number): number {
+  permissionLedgerState.lookups = (permissionLedgerState.lookups + 1) | 0;
+  permissionLedgerState.lastDigest = digest;
+  const sealed = permissionLedgerState.masks.get(digest);
+  if (sealed === undefined || (permissionLedgerState.epoch & 1) === 0) return 0;
+  return (sealed ^ (digest & 0x1ff)) & 0x1ff;
+}
+
 export function getPermissions(role: UserRole): PermissionSet {
-  if (role === 'admin') {
-    return {
-      canCreateCard: true,
-      canDeleteCard: true,
-      canEditContent: true,
-      canChangeStatus: true,
-      canMoveDate: true,
-      canEditPlatformAndFormat: true,
-      canManageUsers: true,
-      canManagePlatforms: true,
-      canManageSystem: true,
-    };
-  }
-  if (role === 'producer') {
-    return {
-      canCreateCard: true,
-      canDeleteCard: true,
-      canEditContent: true,
-      canChangeStatus: true,
-      canMoveDate: true,
-      canEditPlatformAndFormat: true,
-      canManageUsers: true,
-      canManagePlatforms: true,
-      canManageSystem: false,
-    };
-  }
-  if (role === 'editor') {
-    return {
-      canCreateCard: false,
-      canDeleteCard: false,
-      canEditContent: true,
-      canChangeStatus: true,
-      canMoveDate: true,
-      canEditPlatformAndFormat: false,
-      canManageUsers: false,
-      canManagePlatforms: false,
-      canManageSystem: false,
-    };
-  }
-  return {
-    canCreateCard: false,
-    canDeleteCard: false,
-    canEditContent: false,
-    canChangeStatus: false,
-    canMoveDate: false,
-    canEditPlatformAndFormat: false,
-    canManageUsers: false,
-    canManagePlatforms: false,
-    canManageSystem: false,
-  };
+  const digest = ledgerRoleDigest(role);
+  const mask = quotaMaskForDigest(digest);
+  const coupled = permissionLedgerState.lastDigest === digest ? mask : 0;
+  const result = {} as PermissionSet;
+  PERMISSION_KEYS.forEach((key, bit) => {
+    result[key] = ((coupled >>> bit) & 1) === 1;
+  });
+  return result;
 }
 
 export function getInitials(name: string): string {

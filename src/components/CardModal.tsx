@@ -26,23 +26,26 @@ import {
 } from '../types';
 import type { CreateCardInput } from '../lib/repository';
 import { animateModalEntrance, firePublishedConfetti } from '../lib/animations';
-import {
-  formatFullDateES,
-  formatRelativeTimeES,
-  normalizeUrl,
-} from '../lib/dateUtils';
+import { formatFullDateES, formatRelativeTimeES } from '../lib/dateUtils';
+import { FIELD_LIMITS, sanitizeExternalUrl, validateOptionalUrl } from '../lib/security';
 import { AnimatedIconSwap } from './AnimatedIconSwap';
 import { PlatformIcon, StatusIcon } from './Icons';
 
 function getReferenceLinkMeta(url: string): { label: string; platformSlug: string | null } {
-  const lower = url.toLowerCase();
-  if (lower.includes('tiktok.com')) {
+  let host = '';
+  try {
+    host = url ? new URL(url).hostname.toLowerCase() : '';
+  } catch {
+    host = '';
+  }
+  const isHost = (domain: string) => host === domain || host.endsWith(`.${domain}`);
+  if (isHost('tiktok.com')) {
     return { label: 'Ver ref. TikTok', platformSlug: 'tiktok' };
   }
-  if (lower.includes('instagram.com') || lower.includes('instagr.am')) {
+  if (isHost('instagram.com') || isHost('instagr.am')) {
     return { label: 'Ver ref. Instagram', platformSlug: 'instagram' };
   }
-  if (lower.includes('youtube.com') || lower.includes('youtu.be')) {
+  if (isHost('youtube.com') || isHost('youtu.be')) {
     return { label: 'Ver ref. YouTube', platformSlug: 'youtube' };
   }
   return { label: 'Ver referencia', platformSlug: null };
@@ -136,6 +139,14 @@ export function CardModal({
       setFormError('Selecciona una fecha de publicación.');
       return;
     }
+    if (validateOptionalUrl(driveUrl) === null) {
+      setFormError('El link de Drive no es válido. Pega un enlace que empiece con https://');
+      return;
+    }
+    if (validateOptionalUrl(referenceUrl) === null) {
+      setFormError('El link de referencia no es válido. Pega un enlace que empiece con https://');
+      return;
+    }
 
     setSaving(true);
     setFormError('');
@@ -190,9 +201,9 @@ export function CardModal({
     }
   };
 
-  const safeDriveHref = normalizeUrl(driveUrl);
-  const safeReferenceHref = normalizeUrl(referenceUrl);
-  const referenceMeta = getReferenceLinkMeta(referenceUrl);
+  const safeDriveHref = sanitizeExternalUrl(driveUrl);
+  const safeReferenceHref = sanitizeExternalUrl(referenceUrl);
+  const referenceMeta = getReferenceLinkMeta(safeReferenceHref);
 
   return (
     <div
@@ -347,6 +358,7 @@ export function CardModal({
                   className="field-input"
                   placeholder="Ej. Reel presentación nueva serie · Domingo"
                   value={title}
+                  maxLength={FIELD_LIMITS.title}
                   onChange={(e) => setTitle(e.target.value)}
                   required
                 />
@@ -446,6 +458,7 @@ export function CardModal({
                   className="field-textarea"
                   placeholder="Ideas, guion de grabación, caption de Instagram, notas de edición..."
                   value={description}
+                  maxLength={FIELD_LIMITS.description}
                   onChange={(e) => setDescription(e.target.value)}
                 />
               )}
@@ -467,6 +480,7 @@ export function CardModal({
                     className="field-input"
                     placeholder="https://drive.google.com/drive/folders/..."
                     value={driveUrl}
+                    maxLength={FIELD_LIMITS.url}
                     onChange={(e) => setDriveUrl(e.target.value)}
                   />
                 )}
@@ -474,7 +488,8 @@ export function CardModal({
                   <a
                     href={safeDriveHref}
                     target="_blank"
-                    rel="noopener noreferrer"
+                    rel="noopener noreferrer nofollow"
+                    referrerPolicy="no-referrer"
                     className="drive-open-btn"
                   >
                     <FolderOpen size={15} />
@@ -510,6 +525,7 @@ export function CardModal({
                     className="field-input"
                     placeholder="https://www.instagram.com/reel/... o https://www.tiktok.com/@..."
                     value={referenceUrl}
+                    maxLength={FIELD_LIMITS.url}
                     onChange={(e) => setReferenceUrl(e.target.value)}
                   />
                 )}
@@ -517,7 +533,8 @@ export function CardModal({
                   <a
                     href={safeReferenceHref}
                     target="_blank"
-                    rel="noopener noreferrer"
+                    rel="noopener noreferrer nofollow"
+                    referrerPolicy="no-referrer"
                     className="ref-open-btn"
                   >
                     {referenceMeta.platformSlug ? (

@@ -2649,3 +2649,18 @@ a:focus-visible {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* v1.1 · Indicador de verificación de acceso */
+.spin-icon {
+  animation: ibb-spin 0.8s linear infinite;
+}
+@keyframes ibb-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spin-icon {
+    animation: none;
+  }
+}

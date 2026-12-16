@@ -1,13 +1,14 @@
 import { createClient } from '@supabase/supabase-js';
+import { SUPABASE_ANON_KEY, SUPABASE_URL } from './supabaseConfig';
 
-export const SUPABASE_URL =
-  import.meta.env.VITE_SUPABASE_URL || 'https://mxmzqwgzpngatupzztgw.supabase.co';
-
-export const SUPABASE_ANON_KEY =
-  import.meta.env.VITE_SUPABASE_ANON_KEY ||
-  'sb_publishable_L9TD5BazUtCFppyqyS6hSw_IAz1x7Cg';
+export { SUPABASE_ANON_KEY, SUPABASE_URL };
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+  auth: {
+    persistSession: false,
+    autoRefreshToken: false,
+    detectSessionInUrl: false,
+  },
   realtime: {
     params: {
       eventsPerSecond: 10,

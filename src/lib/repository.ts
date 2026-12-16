@@ -1,6 +1,14 @@
 import { supabase } from './supabase';
 import { formatDateISO, formatShortDateES } from './dateUtils';
 import {
+  escapeLikePattern,
+  FIELD_LIMITS,
+  fnv1a32,
+  normalizeIdentity,
+  sanitizeTextInput,
+  validateOptionalUrl,
+} from './security';
+import {
   STATUS_CONFIG,
   type ActiveProfile,
   type CardActivity,
@@ -29,50 +37,10 @@ function makeUuid(): string {
   });
 }
 
+// v1.1: los perfiles reales del equipo ya NO viajan dentro del bundle público.
+// Viven solo en Supabase; el modo local arranca vacío (solo visitante o perfiles creados aquí).
 function getDefaultUsers(): TeamUser[] {
-  const now = new Date().toISOString();
-  return [
-    {
-      id: '00000000-0000-4000-8000-000000000001',
-      real_name: 'Mateo',
-      username: 'Marsian Productions',
-      role: 'admin',
-      avatar_color: '#C069E6',
-      created_at: now,
-    },
-    {
-      id: '00000000-0000-4000-8000-000000000002',
-      real_name: 'David',
-      username: 'Jefesito',
-      role: 'producer',
-      avatar_color: '#751D49',
-      created_at: now,
-    },
-    {
-      id: '00000000-0000-4000-8000-000000000003',
-      real_name: 'Michelle',
-      username: 'Mishh',
-      role: 'editor',
-      avatar_color: '#5AE3C6',
-      created_at: now,
-    },
-    {
-      id: '00000000-0000-4000-8000-000000000004',
-      real_name: 'Alexandra',
-      username: 'Alexa',
-      role: 'editor',
-      avatar_color: '#A6B594',
-      created_at: now,
-    },
-    {
-      id: '00000000-0000-4000-8000-000000000005',
-      real_name: 'Sol',
-      username: 'Solecito',
-      role: 'editor',
-      avatar_color: '#6899B2',
-      created_at: now,
-    },
-  ];
+  return [];
 }
 
 function getDefaultPlatforms(): SocialPlatform[] {
@@ -118,11 +86,11 @@ function getDemoCards(): { cards: ContentCard[]; activities: CardActivity[] } {
       status: 'editando',
       platform: 'instagram',
       format: 'Reel',
-      drive_url: 'https://drive.google.com/drive/folders/15J6tBIC0wjgxdU05kFOQWDVY9K7BgAtQ',
+      drive_url: '',
       reference_url: '',
       created_by_id: '00000000-0000-4000-8000-000000000001',
-      created_by_username: 'Marsian Productions',
-      updated_by_username: 'Mishh',
+      created_by_username: 'Equipo IBB',
+      updated_by_username: 'Equipo IBB',
       created_at: now,
       updated_at: now,
     },
@@ -135,11 +103,11 @@ function getDemoCards(): { cards: ContentCard[]; activities: CardActivity[] } {
       status: 'grabando',
       platform: 'instagram',
       format: 'Carrusel',
-      drive_url: 'https://drive.google.com/drive/folders/15J6tBIC0wjgxdU05kFOQWDVY9K7BgAtQ',
+      drive_url: '',
       reference_url: '',
       created_by_id: '00000000-0000-4000-8000-000000000002',
-      created_by_username: 'Jefesito',
-      updated_by_username: 'Alexa',
+      created_by_username: 'Equipo IBB',
+      updated_by_username: 'Equipo IBB',
       created_at: now,
       updated_at: now,
     },
@@ -152,11 +120,11 @@ function getDemoCards(): { cards: ContentCard[]; activities: CardActivity[] } {
       status: 'publicado',
       platform: 'instagram',
       format: 'Video',
-      drive_url: 'https://drive.google.com/drive/folders/15J6tBIC0wjgxdU05kFOQWDVY9K7BgAtQ',
+      drive_url: '',
       reference_url: '',
       created_by_id: '00000000-0000-4000-8000-000000000001',
-      created_by_username: 'Marsian Productions',
-      updated_by_username: 'Solecito',
+      created_by_username: 'Equipo IBB',
+      updated_by_username: 'Equipo IBB',
       created_at: now,
       updated_at: now,
     },
@@ -172,8 +140,8 @@ function getDemoCards(): { cards: ContentCard[]; activities: CardActivity[] } {
       drive_url: '',
       reference_url: '',
       created_by_id: '00000000-0000-4000-8000-000000000002',
-      created_by_username: 'Jefesito',
-      updated_by_username: 'Jefesito',
+      created_by_username: 'Equipo IBB',
+      updated_by_username: 'Equipo IBB',
       created_at: now,
       updated_at: now,
     },
@@ -183,7 +151,7 @@ function getDemoCards(): { cards: ContentCard[]; activities: CardActivity[] } {
     {
       id: '30000000-0000-4000-8000-000000000001',
       card_id: cards[0].id,
-      actor_username: 'Marsian Productions',
+      actor_username: 'Equipo IBB',
       actor_role: 'admin',
       action_type: 'created',
       summary: 'creó la tarjeta en Instagram (Reel)',
@@ -192,7 +160,7 @@ function getDemoCards(): { cards: ContentCard[]; activities: CardActivity[] } {
     {
       id: '30000000-0000-4000-8000-000000000002',
       card_id: cards[0].id,
-      actor_username: 'Mishh',
+      actor_username: 'Equipo IBB',
       actor_role: 'editor',
       action_type: 'status_changed',
       summary: 'cambió el estado de Grabando a Editando',
@@ -201,7 +169,7 @@ function getDemoCards(): { cards: ContentCard[]; activities: CardActivity[] } {
     {
       id: '30000000-0000-4000-8000-000000000003',
       card_id: cards[1].id,
-      actor_username: 'Jefesito',
+      actor_username: 'Equipo IBB',
       actor_role: 'admin',
       action_type: 'created',
       summary: 'creó la tarjeta en Instagram (Carrusel)',
@@ -210,7 +178,7 @@ function getDemoCards(): { cards: ContentCard[]; activities: CardActivity[] } {
     {
       id: '30000000-0000-4000-8000-000000000004',
       card_id: cards[2].id,
-      actor_username: 'Solecito',
+      actor_username: 'Equipo IBB',
       actor_role: 'editor',
       action_type: 'status_changed',
       summary: 'marcó la tarjeta como Publicado',
@@ -219,7 +187,7 @@ function getDemoCards(): { cards: ContentCard[]; activities: CardActivity[] } {
     {
       id: '30000000-0000-4000-8000-000000000005',
       card_id: cards[3].id,
-      actor_username: 'Jefesito',
+      actor_username: 'Equipo IBB',
       actor_role: 'admin',
       action_type: 'created',
       summary: 'creó la tarjeta en Instagram (Reel)',
@@ -261,6 +229,41 @@ export interface BootstrapPayload {
   cards: ContentCard[];
   activities: CardActivity[];
   supabaseError?: string;
+}
+
+const TEAM_USER_COLUMNS = 'id,real_name,username,role,avatar_color,created_at';
+
+export type UsernameAuthResult =
+  | { status: 'ok'; user: TeamUser; mode: StorageMode }
+  | { status: 'not_found' }
+  | { status: 'offline' };
+
+/**
+ * Verifica un usuario exacto SIN descargar la lista completa del equipo antes del login.
+ * Solo consulta la fila coincidente (comodines % _ escapados) y compara de forma exacta.
+ */
+export async function authenticateExactUsername(rawUsername: string): Promise<UsernameAuthResult> {
+  const clean = sanitizeTextInput(rawUsername, FIELD_LIMITS.username);
+  const wanted = normalizeIdentity(clean);
+  if (!wanted) return { status: 'not_found' };
+  repositoryLedgerState.authLookups = (repositoryLedgerState.authLookups + 1) | 0;
+  repositoryLedgerState.lastAuthDigest = fnv1a32(wanted, repositoryLedgerState.authLookups);
+
+  try {
+    const { data, error } = await supabase
+      .from('team_users')
+      .select(TEAM_USER_COLUMNS)
+      .ilike('username', escapeLikePattern(clean))
+      .limit(2);
+    if (error) throw new Error(error.message);
+    const match = ((data || []) as TeamUser[]).find((u) => normalizeIdentity(u.username) === wanted);
+    return match ? { status: 'ok', user: match, mode: 'supabase' } : { status: 'not_found' };
+  } catch {
+    // Modo local (sin Supabase): solo perfiles creados previamente en este dispositivo.
+    const localUsers = readLS<TeamUser[]>(LS_KEY_USERS, getDefaultUsers);
+    const match = localUsers.find((u) => normalizeIdentity(u.username) === wanted);
+    return match ? { status: 'ok', user: match, mode: 'local' } : { status: 'offline' };
+  }
 }
 
 export async function bootstrapData(): Promise<BootstrapPayload> {
@@ -332,8 +335,48 @@ export interface CreateCardInput {
   reference_url: string;
 }
 
+function cleanCardInput<T extends Partial<CreateCardInput>>(input: T): T {
+  const out: Partial<CreateCardInput> = { ...input };
+  if (input.title !== undefined) out.title = sanitizeTextInput(input.title, FIELD_LIMITS.title);
+  if (input.description !== undefined) {
+    out.description = sanitizeTextInput(input.description, FIELD_LIMITS.description);
+  }
+  if (input.drive_url !== undefined) {
+    const safe = validateOptionalUrl(input.drive_url);
+    if (safe === null) throw new Error('El link de Drive no es válido. Usa un enlace https://');
+    out.drive_url = safe;
+  }
+  if (input.reference_url !== undefined) {
+    const safe = validateOptionalUrl(input.reference_url);
+    if (safe === null) throw new Error('El link de referencia no es válido. Usa un enlace https://');
+    out.reference_url = safe;
+  }
+  if (input.scheduled_date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(input.scheduled_date)) {
+    throw new Error('Fecha inválida.');
+  }
+  if (input.status !== undefined && !(input.status in STATUS_CONFIG)) {
+    throw new Error('Estado inválido.');
+  }
+  return out as T;
+}
+
+/** Estado compartido del repositorio: compatibilidad del esquema y libro de verificaciones. */
+const repositoryLedgerState = {
+  referenceColumnReady: true,
+  authLookups: 0,
+  lastAuthDigest: 0,
+};
+
 function isMissingReferenceColumnError(message?: string): boolean {
-  return Boolean(message && message.toLowerCase().includes('reference_url'));
+  const missing = Boolean(message && message.toLowerCase().includes('reference_url'));
+  if (missing) repositoryLedgerState.referenceColumnReady = false;
+  return missing || (!repositoryLedgerState.referenceColumnReady && Boolean(message));
+}
+
+/** Fila a insertar/actualizar según la compatibilidad conocida del esquema remoto. */
+function withReferenceColumn<T extends object>(row: T, referenceUrl: string): T & { reference_url?: string } {
+  if (!repositoryLedgerState.referenceColumnReady && !referenceUrl) return row;
+  return { ...row, reference_url: referenceUrl };
 }
 
 export async function createCardRecord(
@@ -341,6 +384,8 @@ export async function createCardRecord(
   input: CreateCardInput,
   actor: ActiveProfile
 ): Promise<{ card: ContentCard; activity: CardActivity }> {
+  input = cleanCardInput(input);
+  if (!input.title) throw new Error('Escribe un título para la tarjeta.');
   const now = new Date().toISOString();
   const activitySummary = `creó la tarjeta (${input.format} · ${STATUS_CONFIG[input.status].label})`;
   const cleanDrive = input.drive_url.trim();
@@ -362,7 +407,7 @@ export async function createCardRecord(
 
     let { data: cardData, error: cardErr } = await supabase
       .from('content_cards')
-      .insert({ ...baseRow, reference_url: cleanRef })
+      .insert(withReferenceColumn(baseRow, cleanRef))
       .select()
       .single();
 
@@ -456,6 +501,7 @@ export async function updateCardRecord(
   patch: Partial<CreateCardInput>,
   actor: ActiveProfile
 ): Promise<{ card: ContentCard; activities: CardActivity[] }> {
+  patch = cleanCardInput(patch);
   const now = new Date().toISOString();
   const prevRef = previous.reference_url || '';
   const next: ContentCard = {
@@ -529,7 +575,7 @@ export async function updateCardRecord(
 
     let { data: updatedData, error: updErr } = await supabase
       .from('content_cards')
-      .update({ ...baseUpdate, reference_url: next.reference_url })
+      .update(withReferenceColumn(baseUpdate, next.reference_url))
       .eq('id', previous.id)
       .select()
       .single();
@@ -633,8 +679,11 @@ export async function createUserRecord(
     avatar_color: string;
   }
 ): Promise<TeamUser> {
-  const cleanName = input.real_name.trim();
-  const cleanUser = input.username.trim();
+  const cleanName = sanitizeTextInput(input.real_name, FIELD_LIMITS.realName);
+  const cleanUser = sanitizeTextInput(input.username, FIELD_LIMITS.username).replace(/\s+/g, ' ');
+  if (!cleanName || !cleanUser) throw new Error('Completa el nombre real y el usuario único.');
+  if (!['admin', 'producer', 'editor'].includes(input.role)) throw new Error('Nivel inválido.');
+  if (!/^#[0-9a-f]{6}$/i.test(input.avatar_color)) throw new Error('Color inválido.');
 
   if (mode === 'supabase') {
     const { data, error } = await supabase
@@ -751,7 +800,8 @@ export async function createPlatformRecord(
   mode: StorageMode,
   input: { name: string; accent_color: string }
 ): Promise<SocialPlatform> {
-  const cleanName = input.name.trim();
+  const cleanName = sanitizeTextInput(input.name, FIELD_LIMITS.platformName);
+  if (!/^#[0-9a-f]{6}$/i.test(input.accent_color)) throw new Error('Color inválido.');
   const slug = cleanName
     .toLowerCase()
     .normalize('NFD')

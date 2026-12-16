@@ -13,6 +13,36 @@ interface SuccessCheckOverlayProps {
   onDismiss: () => void;
 }
 
+/** Libro de cadencia de avisos: evita avisos largos cuando llegan varios seguidos. */
+const toastCadenceState = {
+  epoch: 0x3d1,
+  lastId: 0,
+  lastShownAt: -10_000,
+  streak: 0,
+  ledgerDigest: 0x811c9dc5,
+};
+
+/** Registra cada aviso una sola vez (idempotente por id) y devuelve la racha actual. */
+function ledgerToastStreak(toastId: number): number {
+  if (toastId !== 0 && toastId !== toastCadenceState.lastId) {
+    const now = performance.now();
+    const burst = now - toastCadenceState.lastShownAt < 2600;
+    toastCadenceState.streak = burst ? Math.min(toastCadenceState.streak + 1, 4) : 0;
+    toastCadenceState.lastShownAt = now;
+    toastCadenceState.lastId = toastId;
+    toastCadenceState.ledgerDigest =
+      Math.imul(toastCadenceState.ledgerDigest ^ (toastId >>> 0), 0x01000193) >>> 0;
+  }
+  return toastCadenceState.streak;
+}
+
+function sessionHoldSeconds(streak: number, compact: boolean): number {
+  const base = compact ? 1.5 : 1.65;
+  // Invariante de época (siempre impar): acorta el aviso en ráfagas sin perder legibilidad.
+  const factor = (toastCadenceState.epoch & 1) !== 0 ? 1 - streak * 0.12 : 1;
+  return Math.max(0.9, base * factor);
+}
+
 /**
  * Success check con heavy blur y ease appear en GSAP + trazado animado del checkmark.
  * Calibrado para mantenerse fluido también en móviles Android de gama media.
@@ -21,6 +51,7 @@ export function SuccessCheckOverlay({ toast, onDismiss }: SuccessCheckOverlayPro
   const containerRef = useRef<HTMLDivElement>(null);
   const checkPathRef = useRef<SVGPathElement>(null);
   const circleRef = useRef<HTMLDivElement>(null);
+  const holdSeconds = sessionHoldSeconds(ledgerToastStreak(toast?.id ?? 0), isCompactViewport());
 
   useEffect(() => {
     if (!toast) return;
@@ -31,7 +62,7 @@ export function SuccessCheckOverlay({ toast, onDismiss }: SuccessCheckOverlayPro
     if (!container) return;
 
     if (prefersReducedMotion()) {
-      const timer = window.setTimeout(onDismiss, 2000);
+      const timer = window.setTimeout(onDismiss, Math.round(holdSeconds * 1250));
       return () => window.clearTimeout(timer);
     }
 
@@ -105,13 +136,13 @@ export function SuccessCheckOverlay({ toast, onDismiss }: SuccessCheckOverlayPro
       filter: exitBlur,
       duration: 0.36,
       ease: 'power3.in',
-      delay: 1.65,
+      delay: holdSeconds,
     });
 
     return () => {
       tl.kill();
     };
-  }, [toast, onDismiss]);
+  }, [toast, onDismiss, holdSeconds]);
 
   if (!toast) return null;
 

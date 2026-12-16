@@ -1,11 +1,13 @@
 {
   "name": "calendario-ibb",
   "private": true,
-  "version": "1.0.1",
+  "version": "1.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && node scripts/harden-release.mjs",
+    "build:raw": "tsc -b && vite build",
+    "security:verify": "bla verify-weave src && bla lint .",
     "lint": "oxlint",
     "preview": "vite preview"
   },
@@ -23,6 +25,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "bla-agents": "^3.10.11",
     "oxlint": "^1.97.0",
     "typescript": "~7.0.2",
     "vite": "^8.4.3"

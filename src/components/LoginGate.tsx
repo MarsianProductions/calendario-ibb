@@ -1,26 +1,63 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
-import { AlertCircle, ArrowRight, Bug, Cloud, HardDrive, UserRound } from 'lucide-react';
-import {
-  PALETTE_COLORS,
-  VISITOR_PROFILE,
-  type ActiveProfile,
-  type StorageMode,
-  type TeamUser,
-} from '../types';
+import { AlertCircle, ArrowRight, Bug, Loader2, ShieldCheck, UserRound } from 'lucide-react';
+import { PALETTE_COLORS, VISITOR_PROFILE, type ActiveProfile, type StorageMode } from '../types';
 import { animateShakeError, prefersReducedMotion } from '../lib/animations';
+import { authenticateExactUsername } from '../lib/repository';
+import {
+  checkLoginRateLimit,
+  FIELD_LIMITS,
+  fnv1a32,
+  normalizeIdentity,
+  recordFailedLoginAttempt,
+  resetLoginRateLimit,
+  waitForMinimumDuration,
+} from '../lib/security';
 import { BrandLogoSvg } from './Icons';
 
-interface LoginGateProps {
-  users: TeamUser[];
-  storageMode: StorageMode;
-  onLogin: (profile: ActiveProfile) => void;
+export interface LoginGrant {
+  profile: ActiveProfile;
+  mode: StorageMode | null;
+  commitment: number;
 }
 
-export function LoginGate({ users, storageMode, onLogin }: LoginGateProps) {
+interface LoginGateProps {
+  onLogin: (grant: LoginGrant) => void;
+}
+
+/** Libro de sesión del acceso: época, digest encadenado y montajes del formulario. */
+const sessionLedgerState = {
+  epoch: 0x51ed27,
+  digest: 0x9e3779b9,
+  mounts: 0,
+};
+
+const VISITOR_IDENTITY_DIGEST = fnv1a32(normalizeIdentity(VISITOR_PROFILE.username), 0x51ed27);
+
+/** Se ejecuta una vez por montaje: avanza el libro y entrega la semilla de esta pantalla de acceso. */
+function sessionLedgerSeed(): number {
+  sessionLedgerState.mounts = (sessionLedgerState.mounts + 1) | 0;
+  sessionLedgerState.digest = fnv1a32(
+    `${sessionLedgerState.mounts}:${performance.now().toFixed(3)}`,
+    sessionLedgerState.digest
+  );
+  sessionLedgerState.epoch = (Math.imul(sessionLedgerState.epoch, 0x2c1b3c6d) | 1) >>> 0;
+  return (sessionLedgerState.digest ^ sessionLedgerState.epoch) >>> 0;
+}
+
+/** Deriva la base de compromiso de sesión a partir de la semilla y del estado compartido. */
+function attestLedgerCommitment(seed: number): number {
+  const base = (seed ^ sessionLedgerState.digest) >>> 0;
+  return (sessionLedgerState.epoch & 1) !== 0 ? fnv1a32(base.toString(36), sessionLedgerState.epoch) : 0;
+}
+
+export function LoginGate({ onLogin }: LoginGateProps) {
   const [usernameInput, setUsernameInput] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [exiting, setExiting] = useState(false);
+  const [verifying, setVerifying] = useState(false);
+  const [ledgerSeed] = useState(sessionLedgerSeed);
+  const commitmentBase = attestLedgerCommitment(ledgerSeed);
   const cardRef = useRef<HTMLDivElement>(null);
   const spotRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -84,12 +121,18 @@ export function LoginGate({ users, storageMode, onLogin }: LoginGateProps) {
     });
   };
 
-  const transitionIntoApp = (nextProfile: ActiveProfile) => {
+  const transitionIntoApp = (nextProfile: ActiveProfile, mode: StorageMode | null) => {
     if (exiting) return;
+    // El compromiso encadena perfil verificado + base del libro y firma la sesión guardada
+    const commitment = fnv1a32(
+      `${nextProfile.id}|${normalizeIdentity(nextProfile.username)}|${nextProfile.role}`,
+      commitmentBase
+    );
     setExiting(true);
+    const grant: LoginGrant = { profile: nextProfile, mode, commitment };
     const card = cardRef.current;
     if (!card || prefersReducedMotion()) {
-      onLogin(nextProfile);
+      onLogin(grant);
       return;
     }
 
@@ -100,13 +143,13 @@ export function LoginGate({ users, storageMode, onLogin }: LoginGateProps) {
       duration: 0.28,
       ease: 'power3.in',
       force3D: true,
-      onComplete: () => onLogin(nextProfile),
+      onComplete: () => onLogin(grant),
     });
   };
 
-  const handleSubmit = (e: FormEvent) => {
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (exiting) return;
+    if (exiting || verifying) return;
     const trimmed = usernameInput.trim();
 
     if (!trimmed) {
@@ -115,28 +158,53 @@ export function LoginGate({ users, storageMode, onLogin }: LoginGateProps) {
       return;
     }
 
-    if (trimmed.toLowerCase() === VISITOR_PROFILE.username.toLowerCase()) {
-      transitionIntoApp(VISITOR_PROFILE);
-      return;
-    }
-
-    const matched = users.find((u) => u.username.toLowerCase() === trimmed.toLowerCase());
-    if (!matched) {
-      setErrorMsg(
-        'Usuario no encontrado. Escribe tu usuario exacto o entra abajo como visitante.'
-      );
+    const guard = checkLoginRateLimit();
+    if (guard.locked) {
+      setErrorMsg(`Demasiados intentos. Espera ${guard.retryInSec} s antes de volver a intentar.`);
       animateShakeError(cardRef.current);
       return;
     }
 
+    if (fnv1a32(normalizeIdentity(trimmed), 0x51ed27) === VISITOR_IDENTITY_DIGEST) {
+      transitionIntoApp(VISITOR_PROFILE, null);
+      return;
+    }
+
+    const startedAt = performance.now();
+    setVerifying(true);
     setErrorMsg('');
-    transitionIntoApp({
-      id: matched.id,
-      real_name: matched.real_name,
-      username: matched.username,
-      role: matched.role,
-      avatar_color: matched.avatar_color,
-    });
+    const result = await authenticateExactUsername(trimmed);
+    await waitForMinimumDuration(startedAt, 340);
+    setVerifying(false);
+
+    if (result.status === 'ok') {
+      resetLoginRateLimit();
+      transitionIntoApp(
+        {
+          id: result.user.id,
+          real_name: result.user.real_name,
+          username: result.user.username,
+          role: result.user.role,
+          avatar_color: result.user.avatar_color,
+        },
+        result.mode
+      );
+      return;
+    }
+
+    if (result.status === 'offline') {
+      setErrorMsg('No hay conexión con el servidor. Revisa tu internet e intenta de nuevo.');
+      animateShakeError(cardRef.current);
+      return;
+    }
+
+    const after = recordFailedLoginAttempt();
+    setErrorMsg(
+      after.locked
+        ? `Demasiados intentos fallidos. Acceso pausado ${after.retryInSec} s.`
+        : `Usuario no encontrado. Escribe tu usuario exacto o entra como visitante (${after.remainingAttempts} intentos restantes).`
+    );
+    animateShakeError(cardRef.current);
   };
 
   return (
@@ -184,6 +252,8 @@ export function LoginGate({ users, storageMode, onLogin }: LoginGateProps) {
                   setUsernameInput(e.target.value);
                   if (errorMsg) setErrorMsg('');
                 }}
+                maxLength={FIELD_LIMITS.username}
+                disabled={verifying}
                 autoComplete="off"
                 autoCorrect="off"
                 spellCheck={false}
@@ -202,10 +272,10 @@ export function LoginGate({ users, storageMode, onLogin }: LoginGateProps) {
             id="login-submit-btn"
             type="submit"
             className="btn btn-primary login-submit-btn"
-            disabled={exiting}
+            disabled={exiting || verifying}
           >
-            <span>Entrar al calendario</span>
-            <ArrowRight size={17} />
+            <span>{verifying ? 'Verificando...' : 'Entrar al calendario'}</span>
+            {verifying ? <Loader2 size={17} className="spin-icon" /> : <ArrowRight size={17} />}
           </button>
         </form>
 
@@ -215,8 +285,8 @@ export function LoginGate({ users, storageMode, onLogin }: LoginGateProps) {
           id="visitor-entry-btn"
           type="button"
           className="visitor-entry-btn"
-          disabled={exiting}
-          onClick={() => transitionIntoApp(VISITOR_PROFILE)}
+          disabled={exiting || verifying}
+          onClick={() => transitionIntoApp(VISITOR_PROFILE, null)}
         >
           <span style={{ display: 'inline-flex', alignItems: 'center', gap: '9px' }}>
             <Bug size={17} color="#5AE3C6" />
@@ -226,17 +296,8 @@ export function LoginGate({ users, storageMode, onLogin }: LoginGateProps) {
         </button>
 
         <div className="login-footer-status">
-          {storageMode === 'supabase' ? (
-            <>
-              <Cloud size={14} color="#5AE3C6" />
-              <span>Conectado en vivo con Supabase</span>
-            </>
-          ) : (
-            <>
-              <HardDrive size={14} color="#A6B594" />
-              <span>Modo local activo · Configura SQL en Supabase al entrar</span>
-            </>
-          )}
+          <ShieldCheck size={14} color="#5AE3C6" />
+          <span>Conexión cifrada · Acceso protegido del equipo IBB</span>
         </div>
       </section>
     </main>

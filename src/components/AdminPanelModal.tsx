@@ -25,9 +25,10 @@ import {
   type TeamRole,
   type TeamUser,
 } from '../types';
-import { SCHEMA_SQL } from '../lib/schemaSql';
+import { SCHEMA_SQL, SECURITY_V1_1_SQL } from '../lib/schemaSql';
 import { SUPABASE_URL } from '../lib/supabase';
 import { animateModalEntrance } from '../lib/animations';
+import { FIELD_LIMITS } from '../lib/security';
 import { PlatformIcon } from './Icons';
 
 interface AdminPanelModalProps {
@@ -91,6 +92,7 @@ export function AdminPanelModal({
   const [platformError, setPlatformError] = useState('');
 
   // Copiar SQL
+  const [sqlView, setSqlView] = useState<'patch' | 'full'>('patch');
   const [copiedSql, setCopiedSql] = useState(false);
 
   useEffect(() => {
@@ -155,9 +157,11 @@ export function AdminPanelModal({
     }
   };
 
+  const activeSqlText = sqlView === 'patch' ? SECURITY_V1_1_SQL : SCHEMA_SQL;
+
   const handleCopySql = async () => {
     try {
-      await navigator.clipboard.writeText(SCHEMA_SQL);
+      await navigator.clipboard.writeText(activeSqlText);
       setCopiedSql(true);
       window.setTimeout(() => setCopiedSql(false), 2600);
     } catch {
@@ -285,6 +289,7 @@ export function AdminPanelModal({
                       className="field-input"
                       placeholder="Ej. Lucas"
                       value={realName}
+                      maxLength={FIELD_LIMITS.realName}
                       onChange={(e) => setRealName(e.target.value)}
                     />
                   </div>
@@ -298,6 +303,7 @@ export function AdminPanelModal({
                       className="field-input"
                       placeholder="Ej. Luquitas"
                       value={username}
+                      maxLength={FIELD_LIMITS.username}
                       onChange={(e) => setUsername(e.target.value)}
                     />
                   </div>
@@ -553,6 +559,7 @@ export function AdminPanelModal({
                     style={{ flex: 1, minWidth: '180px' }}
                     placeholder="Nombre de la red social..."
                     value={platformName}
+                    maxLength={FIELD_LIMITS.platformName}
                     onChange={(e) => setPlatformName(e.target.value)}
                   />
                   <div className="color-swatches">
@@ -622,7 +629,8 @@ export function AdminPanelModal({
                     <a
                       href="https://supabase.com/dashboard/project/mxmzqwgzpngatupzztgw/sql/new"
                       target="_blank"
-                      rel="noopener noreferrer"
+                      rel="noopener noreferrer nofollow"
+                      referrerPolicy="no-referrer"
                       style={{ color: 'var(--c-mint)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
                     >
                       Supabase SQL Editor <ExternalLink size={12} />
@@ -634,17 +642,44 @@ export function AdminPanelModal({
                 </ol>
               </div>
 
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11.5px', color: 'var(--text-muted)' }}>
-                  supabase/schema.sql
-                </span>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '10px',
+                  flexWrap: 'wrap',
+                }}
+              >
+                <div style={{ display: 'inline-flex', gap: '8px', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${sqlView === 'patch' ? 'btn-mint' : 'btn-ghost'}`}
+                    onClick={() => {
+                      setSqlView('patch');
+                      setCopiedSql(false);
+                    }}
+                  >
+                    <span>Parche seguridad v1.1</span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${sqlView === 'full' ? 'btn-mint' : 'btn-ghost'}`}
+                    onClick={() => {
+                      setSqlView('full');
+                      setCopiedSql(false);
+                    }}
+                  >
+                    <span>Esquema completo</span>
+                  </button>
+                </div>
                 <button type="button" className="btn btn-sm btn-primary" onClick={handleCopySql}>
                   {copiedSql ? <Check size={14} /> : <Copy size={14} />}
                   <span>{copiedSql ? '¡SQL copiado!' : 'Copiar SQL'}</span>
                 </button>
               </div>
 
-              <pre className="sql-code-box">{SCHEMA_SQL}</pre>
+              <pre className="sql-code-box">{activeSqlText}</pre>
             </>
           )}
         </div>
